@@ -22,6 +22,15 @@ done
 # Keep diagnostics available even if the first container start fails.
 install -d -m 755 /usr/local/lib/racksmith
 install -m 644 "$bundle/racksmith.py" "$bundle/compose.docker.yaml" /usr/local/lib/racksmith/
+python3 - "$@" <<'METADATA'
+import argparse, json
+from pathlib import Path
+p = argparse.ArgumentParser(add_help=False)
+p.add_argument('--directory', default='/opt/racksmith')
+p.add_argument('--project', default='racksmith')
+args, _ = p.parse_known_args()
+Path('/usr/local/lib/racksmith/installation.json').write_text(json.dumps({'directory': str(Path(args.directory).resolve()), 'project': args.project}))
+METADATA
 cat > /usr/local/bin/racksmith <<'WRAPPER'
 #!/usr/bin/env bash
 exec python3 /usr/local/lib/racksmith/racksmith.py "$@"

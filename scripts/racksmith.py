@@ -397,9 +397,21 @@ class Deployment:
 
 
 def main(argv=None):
+    # The Linux bootstrap remembers a custom installation location for subsequent commands.
+    defaults = {'directory': '/opt/racksmith', 'project': 'racksmith'}
+    metadata = Path(__file__).resolve().with_name('installation.json')
+    if metadata.exists():
+        try:
+            saved = json.loads(metadata.read_text())
+            if not isinstance(saved.get('directory'), str) or not isinstance(saved.get('project'), str):
+                raise ValueError()
+            defaults.update(saved)
+        except (OSError, ValueError, AttributeError):
+            print('RackSmith: invalid management installation metadata. Restore installation.json or rerun the installer.', file=sys.stderr)
+            return 1
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument('--directory', default='/opt/racksmith')
-    parser.add_argument('--project', default='racksmith', help='Keep the original project name when adopting an installation.')
+    parser.add_argument('--directory', default=defaults['directory'])
+    parser.add_argument('--project', default=defaults['project'], help='Keep the original project name when adopting an installation.')
     commands = parser.add_subparsers(dest='command', required=True)
     install = commands.add_parser('install')
     install.add_argument('--directory', default=argparse.SUPPRESS)

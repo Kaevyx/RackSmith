@@ -83,7 +83,7 @@ sudo racksmith password-reset
 sudo racksmith db-password-rotate
 ```
 
-For a custom directory/project put global options before the command, e.g. `sudo racksmith --directory /srv/racksmith --project racksmith status`. An existing Compose deployment can be adopted if `.env.docker` and `compose.docker.yaml` are in that directory and you retain its original project name. Older generated files may omit BIND_ADDRESS, APP_PORT and TZ; their original Compose defaults are retained. Do not choose a new project name for existing volumes.
+The installer remembers your chosen directory/project for subsequent `racksmith` commands. To target another installation, put global options before the command, e.g. `sudo racksmith --directory /srv/racksmith --project racksmith status`. An existing Compose deployment can be adopted if `.env.docker` and `compose.docker.yaml` are in that directory and you retain its original project name. Older generated files may omit BIND_ADDRESS, APP_PORT and TZ; their original Compose defaults are retained. Do not choose a new project name for existing volumes.
 
 `doctor` reports configuration validity, container/health state, database login, readable encryption keys, storage mounts and browser URL. It never prints environment contents, raw errors or secrets. `logs` redacts known passwords and common credential fields; inspect any support output yourself before sharing it.
 
