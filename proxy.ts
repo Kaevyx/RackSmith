@@ -1,10 +1,10 @@
 import {NextResponse,type NextRequest} from 'next/server';
 import {setupStatus} from './lib/admin-credentials.mjs';
-import {authEnabled,validSession,sessionCookie} from './lib/auth';
+import {authEnabled,validAdministratorSession,sessionCookie,setupSessionCookie} from './lib/auth';
 export function proxy(request:NextRequest){
  const path=request.nextUrl.pathname;
  if(!authEnabled()||path==='/login'||path==='/api/auth/login'||path==='/api/auth/status'||path==='/api/health'||path==='/icon.svg'||path.startsWith('/_next/static/'))return NextResponse.next();
- if(validSession(request.cookies.get(sessionCookie)?.value)){
+ if(validAdministratorSession(request.cookies.get(sessionCookie)?.value,request.cookies.get(setupSessionCookie)?.value)){
   const setup=setupStatus();
   if(setup.required&&path!=='/setup'){
    const allowed=['/api/setup','/api/auth/logout','/api/account/password','/api/system/updates','/api/system/management'];

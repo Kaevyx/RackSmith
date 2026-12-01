@@ -59,12 +59,28 @@ try:
     denied=api('/api/system/management',{'action':'password','currentPassword':'incorrect','newPassword':'New-fixture-password-12345'},cookie)
     assert denied['status']==403
     new='New-fixture-password-12345'
-    accepted=api('/api/system/management',{'action':'password','currentPassword':values['APP_PASSWORD'],'newPassword':new},cookie)
+    accepted=api('/api/system/management',{'action':'password','currentPassword':values['APP_PASSWORD'],'newPassword':new,'confirmPassword':new,'setupPassword':True},cookie)
     assert accepted['status']==202
+    bridge=next(c.split(';')[0] for c in accepted['cookies'] if c.startswith('racksmith_setup_session='))
     wait()
     assert rs.read_config(deployment.env)['APP_PASSWORD']==new
     assert api('/api/system/management',cookie=cookie)['status']==401,'Old session survived password change'
     assert api('/api/auth/login',{'password':values['APP_PASSWORD']})['status']==401
+    resumed=api('/api/system/management',cookie=cookie+'; '+bridge)
+    assert resumed['status']==200
+    cookie=next(c.split(';')[0] for c in resumed['cookies'] if c.startswith('homelab_session='))
+    assert api('/api/setup',cookie=cookie)['body']['passwordChanged'] is True
+    assert api('/api/setup',{},cookie)['status']==200
+    # Dashboard password changes still expire the initiating browser session.
+    dashboard='Dashboard-fixture-password-45678'
+    denied_setup=api('/api/system/management',{'action':'password','currentPassword':new,'newPassword':dashboard,'confirmPassword':dashboard,'setupPassword':True},cookie)
+    assert denied_setup['status']==409
+    changed=api('/api/system/management',{'action':'password','currentPassword':new,'newPassword':dashboard},cookie)
+    assert changed['status']==202 and not any(c.startswith('racksmith_setup_session=') for c in changed['cookies'])
+    wait()
+    assert api('/api/system/management',cookie=cookie)['status']==401
+    assert rs.read_config(deployment.env)['APP_PASSWORD']==dashboard
+    new=dashboard
     login=api('/api/auth/login',{'password':new});assert login['status']==200
     cookie=login['cookies'][0].split(';')[0]
     # A previously unmanaged install can adopt host management after saving a
@@ -96,8 +112,8 @@ try:
     assert result['job']['targetVersion']==future_version
     assert all(stage in reported for stage in ['checking','backup','download','install','health'])
     logout=api('/api/auth/logout',{},cookie)
-    assert logout['status']==200 and any('Max-Age=0' in c for c in logout['cookies'])
-    print('PASS: authenticated app-to-host Unix socket, wrong-password rejection, host env persistence, old-session invalidation, new login, hashed-password host adoption, update job surviving container replacement, backup and health, logout cookie clearing.')
+    assert logout['status']==200 and all(any(c.startswith(name+'=') and 'Max-Age=0' in c for c in logout['cookies']) for name in ('homelab_session','racksmith_setup_session'))
+    print('PASS: authenticated app-to-host Unix socket, wrong-password rejection, host env persistence, setup session renewal, dashboard logout, old-session invalidation, new login, hashed-password host adoption, update job surviving container replacement, backup and health, logout cookie clearing.')
 finally:
     server.shutdown();server.server_close();thread.join()
     if host.thread and host.thread.is_alive():host.thread.join(240)

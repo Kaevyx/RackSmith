@@ -1,8 +1,8 @@
 import {readFile} from 'node:fs/promises';
 import http from 'node:http';
 import {cookies} from 'next/headers';
-import {authEnabled,sessionCookie,validSession} from './auth';
-export async function authenticatedAdmin(){return authEnabled()&&validSession((await cookies()).get(sessionCookie)?.value)}
+import {authEnabled,sessionCookie,setupSessionCookie,validAdministratorSession} from './auth';
+export async function authenticatedAdmin(){const jar=await cookies();return authEnabled()&&validAdministratorSession(jar.get(sessionCookie)?.value,jar.get(setupSessionCookie)?.value)}
 export type ManagementJob={id:string;action:'password'|'update';status:'queued'|'running'|'completed'|'failed';message:string;startedAt:string;stage?:string;failedStage?:string;targetVersion?:string;downloadedBytes?:number;totalBytes?:number;downloadPercent?:number|null;completedAt?:string};
 export type ManagementStatus={available:boolean;protocol?:number;job?:ManagementJob|null;error?:string};
 export async function managerRequest(path:'/status'|'/jobs',body?:unknown):Promise<ManagementStatus&{job?:ManagementJob|null}>{

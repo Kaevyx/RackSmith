@@ -1,0 +1,12 @@
+import assert from 'node:assert/strict';
+import {passwordAssessment} from '../lib/password-policy.mjs';
+assert.equal(passwordAssessment('').valid,false);
+assert.equal(passwordAssessment('Short!12').valid,false);
+assert.equal(passwordAssessment('a'.repeat(24)).valid,false);
+assert.equal(passwordAssessment('Password123456789!').valid,false);
+assert.equal(passwordAssessment('Long enough but spaces!').valid,false);
+assert.equal(passwordAssessment('A'.repeat(129)).valid,false);
+const strong=passwordAssessment('Cobalt!Meadow73_Falcon-Cloud');assert.equal(strong.valid,true);assert.equal(strong.strength,'Strong');assert.equal(strong.checks.every(x=>x.met),true);
+assert.equal(passwordAssessment('New-fixture-password-12345').valid,true);
+assert.equal(passwordAssessment('orchard-river-cloud-lantern').valid,true);
+console.log('Password policy: length, supported characters, common/repeated password rejection, shared requirements and strength estimates passed.');
