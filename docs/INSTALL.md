@@ -1,0 +1,129 @@
+# Install RackSmith on a Linux server
+
+RackSmith uses two containers: the dashboard and a private PostgreSQL database. Docker Engine runs containers; the Docker Compose plugin starts and connects this stack. You need both, plus Python 3.9+, curl and your distribution's timezone data. Ubuntu and Debian are the primary installer targets; amd64 and arm64 images are available.
+
+## 1. Check Docker
+
+```bash
+sudo docker info
+sudo docker compose version
+```
+
+If Docker is missing, follow [Docker's distribution-specific instructions](https://docs.docker.com/engine/install/). The RackSmith installer does not replace an existing Docker installation.
+
+If Docker works but Compose is missing, the installer checks the available APT packages. Ubuntu's Docker packages may offer `docker-compose-v2`; Docker's own repository offers `docker-compose-plugin`. It does not assume either is available. Run with `--install-compose` to install the detected package, or follow the suggested command yourself. On other distributions follow [Docker's Compose plugin guide](https://docs.docker.com/compose/install/linux/). Legacy `docker-compose` V1 is unsupported.
+
+Ubuntu/Debian prerequisites, if needed:
+
+```bash
+sudo apt-get update
+sudo apt-get install -y python3 curl ca-certificates tzdata
+```
+
+## 2. Download, review and install
+
+Download the installer rather than piping an unreviewed script directly into a root shell:
+
+```bash
+curl -fsSL https://raw.githubusercontent.com/Kaevyx/RackSmith/main/install.sh -o install-racksmith.sh
+less install-racksmith.sh
+sudo bash install-racksmith.sh
+```
+
+The bootstrap downloads the management utility and Compose template from the same resolved Git commit. These are trusted upstream code, like the application image; review `scripts/racksmith.py` in the repository too if required by your policy. No website at `racksmith.app` is required.
+
+Choose **local**, **lan** or **proxy** when prompted:
+
+- **local**: only the server itself can access `http://localhost:3000`; useful with an SSH tunnel.
+- **lan**: enter the address you will use in your browser. Detected server addresses are suggestions and may include Docker bridge addresses; choose the correct LAN interface or your own DNS name. Binding to `0.0.0.0` listens on every IPv4 interface, so restrict access with your network firewall. Plain HTTP sends the password over the network; use HTTPS or a VPN where appropriate.
+- **proxy**: enter your HTTPS hostname. The default backend listens on `127.0.0.1:3000`, suitable for a proxy running on the host. For a proxy on another machine or in another Docker network, choose a reachable `--bind` address and restrict backend access to that proxy.
+
+**Every installation uses its own IP address or hostname. No personal LAN address is built in.** `PUBLIC_URL` is the exact browser origin including protocol and non-default port. `BIND_ADDRESS` controls the host listener, and is a different setting: `0.0.0.0` is never a browser URL.
+
+Unattended/custom examples (replace the documentation addresses with your own):
+
+```bash
+# LAN, with your own hostname and timezone
+sudo bash install-racksmith.sh --mode lan --url http://racksmith.example.net:3000 --timezone Europe/London
+
+# Proxy on the host, using HTTPS in the browser
+sudo bash install-racksmith.sh --mode proxy --url https://racksmith.example.net
+
+# Custom directory/port and available Compose package installation
+sudo bash install-racksmith.sh --directory /opt/racksmith --mode lan --port 8080 --url http://racksmith.example.net:8080 --install-compose
+```
+
+The installer generates strong credentials, writes `/opt/racksmith/.env.docker` with mode `600`, validates it, checks the host port, pulls the pinned image and waits for database/app readiness. PostgreSQL has **no published host port**. All application integrations start empty.
+
+The default application image is the published stable `1.0.3` release. Use `--image ghcr.io/kaevyx/racksmith:VERSION` for another published release, or `--image ghcr.io/kaevyx/racksmith@sha256:DIGEST` for an immutable image. See [image selection](DOCKER.md#image-selection-and-updates).
+
+Rerunning installation preserves the original URL, image, credentials and volumes. A failed startup retains configuration so it can be resumed. If containers/volumes already exist without their original environment file, installation refuses to invent replacement passwords. Restore the original file first.
+
+## 3. Sign in
+
+The installer prints the URL and container readiness result, never the generated password. Retrieve it privately on the server:
+
+```bash
+sudo grep '^APP_PASSWORD=' /opt/racksmith/.env.docker
+```
+
+Do not paste that output into support requests. Open the chosen URL, sign in, personalise Settings → Workspace, add your servers/services, link integrations and choose automatic health checks as needed.
+
+## 4. Manage the installation
+
+```bash
+sudo racksmith status
+sudo racksmith doctor
+sudo racksmith logs
+sudo racksmith restart
+sudo racksmith configure --url https://racksmith.example.net --bind 127.0.0.1
+sudo racksmith backup
+sudo racksmith update --image ghcr.io/kaevyx/racksmith:VERSION
+sudo racksmith password-reset
+sudo racksmith db-password-rotate
+```
+
+For a custom directory/project put global options before the command, e.g. `sudo racksmith --directory /srv/racksmith --project racksmith status`. An existing Compose deployment can be adopted if `.env.docker` and `compose.docker.yaml` are in that directory and you retain its original project name. Older generated files may omit BIND_ADDRESS, APP_PORT and TZ; their original Compose defaults are retained. Do not choose a new project name for existing volumes.
+
+`doctor` reports configuration validity, container/health state, database login, readable encryption keys, storage mounts and browser URL. It never prints environment contents, raw errors or secrets. `logs` redacts known passwords and common credential fields; inspect any support output yourself before sharing it.
+
+`password-reset` generates a new dashboard password and recreates the app; retrieve it using the command above. `db-password-rotate` takes a backup, changes the actual PostgreSQL role password via stdin, updates the configuration and verifies startup. **Editing POSTGRES_PASSWORD alone does not change an existing database password.** If it was already edited incorrectly, restore its original value before using the rotation command.
+
+## Backup and restore
+
+`racksmith backup` briefly stops the app and its workers, writes a database dump plus the complete `/data` archive, key manifest, configuration and Compose file, then restarts the app if it was running. Backups are private directories under `/opt/racksmith/backups`; copy them to secure storage on another machine. They contain passwords and keys and are not encrypted at rest by this utility.
+
+Restore into an already initialised installation with:
+
+```bash
+sudo racksmith restore /opt/racksmith/backups/YOUR-BACKUP --confirm
+```
+
+This replaces the managed database and app data after taking a safety backup. It validates archive paths and matching keys first. It retains the destination database password and network settings, restores the backup's administrator password and application image, and waits for health checks. This also supports migration: install an empty destination, securely copy the full backup directory there, then restore. Never restore a database without its matching encryption key.
+
+An update takes a safety backup before pulling the explicit image. If startup fails it restores the previous image selection and attempts to restart it. Database migrations are not automatically reversed; if the old image cannot use the new schema, restore the matching pre-update backup. A failed restore leaves the app stopped; use its safety backup to recover before allowing writes.
+
+## Uninstall without losing data
+
+```bash
+sudo racksmith uninstall --confirm
+```
+
+This removes containers and the project network. **Volumes, keys, configuration and backups stay intact.** Run installation again to resume. There is deliberately no automatic data-purge command.
+
+## Troubleshooting
+
+| Symptom | Action |
+| --- | --- |
+| Compose command missing | Use `--install-compose`, or install the available package shown by the installer. |
+| Docker permission/daemon error | Start Docker, then run with `sudo`; never open socket permissions to everyone. |
+| Invalid/duplicate setting | Fix the indicated line without changing existing secrets. Values must be unquoted and each key must appear once. |
+| Port already in use | Fresh install: choose `--port` and matching `--url`. Existing install: use `racksmith configure --port … --url …`. |
+| Database unhealthy | Run `doctor`; check host storage availability and Docker health. Do not delete the database volume. |
+| Database login fails after editing env | Restore the original password, then use `db-password-rotate`. |
+| App startup fails | Run `doctor` and redacted `logs`. Verify image availability and `/data` ownership (UID/GID 1001). |
+| App healthy but another device cannot connect | Check the chosen IP/hostname, DNS, firewall, bind address and proxy routing. Docker health does not verify the client network. |
+| Login or save reports Origin Rejected | Use the exact configured browser URL or change it with `racksmith configure --url …`. |
+| Installation interrupted | Rerun with the same directory/project; saved credentials are reused. Restore original configuration if it is missing. |
+
+Windows/macOS users can continue using [manual Docker Compose](DOCKER.md#manual-docker-compose); the management utility targets Linux and does not install Docker Desktop.

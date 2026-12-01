@@ -1,0 +1,480 @@
+#!/usr/bin/env python3
+"""RackSmith Docker lifecycle utility. Python standard library only; no shell evaluation."""
+import argparse
+import contextlib
+import datetime
+import ipaddress
+import json
+import os
+from pathlib import Path
+import platform
+import re
+import secrets
+import shutil
+import socket
+import subprocess
+import sys
+import tarfile
+import io
+import tempfile
+from urllib.parse import urlsplit
+from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
+
+DEFAULT_IMAGE = 'ghcr.io/kaevyx/racksmith:1.0.3'
+KEYS = {'APP_IMAGE', 'POSTGRES_PASSWORD', 'APP_PASSWORD', 'PUBLIC_URL', 'BIND_ADDRESS', 'APP_PORT', 'TZ'}
+
+
+class DeploymentError(Exception):
+    pass
+
+
+def validate(values):
+    missing = KEYS - values.keys()
+    if missing:
+        raise DeploymentError('Missing settings: ' + ', '.join(sorted(missing)))
+    if not re.fullmatch(r'ghcr\.io/kaevyx/racksmith(?::[A-Za-z0-9_.-]+|@sha256:[a-f0-9]{64})', values['APP_IMAGE']):
+        raise DeploymentError('APP_IMAGE must be an official RackSmith image tag or sha256 digest, with only one assignment.')
+    if not re.fullmatch(r'[A-Za-z0-9_-]{24,}', values['POSTGRES_PASSWORD']):
+        raise DeploymentError('POSTGRES_PASSWORD must contain at least 24 URL-safe letters, digits, hyphens or underscores. Do not edit an existing database password; use db-password-rotate.')
+    if not re.fullmatch(r'[A-Za-z0-9_!@%.+:/=-]{16,}', values['APP_PASSWORD']):
+        raise DeploymentError('APP_PASSWORD must be at least 16 characters with no spaces, quotes, dollar signs or comment markers. Use password-reset to generate one.')
+    if any(values[key].startswith('replace-with-') for key in ('APP_PASSWORD', 'POSTGRES_PASSWORD')):
+        raise DeploymentError('Example passwords are placeholders. Use install to generate private credentials for a fresh deployment.')
+    try:
+        u = urlsplit(values['PUBLIC_URL'])
+        if u.scheme not in ('http', 'https') or not u.hostname or u.username or u.password or u.path not in ('', '/') or u.query or u.fragment or re.search(r'\s', values['PUBLIC_URL']):
+            raise ValueError()
+        if u.port is not None and not 1 <= u.port <= 65535:
+            raise ValueError()
+        if u.hostname in ('0.0.0.0', '::'):
+            raise ValueError()
+        try:
+            ipaddress.ip_address(u.hostname)
+        except ValueError:
+            if not re.fullmatch(r'(?=.{1,253}$)[A-Za-z0-9](?:[A-Za-z0-9.-]*[A-Za-z0-9])?', u.hostname):
+                raise ValueError()
+    except ValueError:
+        raise DeploymentError('PUBLIC_URL must be the actual browser-facing HTTP(S) origin, not 0.0.0.0, and must not contain a path.') from None
+    try:
+        # Keep Compose port syntax unambiguous; browser URLs may still use DNS or IPv6.
+        ipaddress.IPv4Address(values['BIND_ADDRESS'])
+        if not 1 <= int(values['APP_PORT']) <= 65535:
+            raise ValueError()
+    except ValueError:
+        raise DeploymentError('Use an IPv4 BIND_ADDRESS and APP_PORT between 1 and 65535.') from None
+    try:
+        if values['TZ'] != 'UTC':
+            ZoneInfo(values['TZ'])
+    except (ZoneInfoNotFoundError, ValueError):
+        raise DeploymentError('TZ must be a valid IANA timezone, such as Europe/London or UTC.') from None
+    return values
+
+
+def read_config(path):
+    values = {}
+    for number, line in enumerate(path.read_text().splitlines(), 1):
+        line = line.strip()
+        if not line or line.startswith('#'):
+            continue
+        key, sep, value = line.partition('=')
+        if not sep or key not in KEYS or key in values or not value or re.search(r'[\s\x00\r\n]', value):
+            raise DeploymentError(f'Invalid, duplicate or unsupported setting on line {number}. No configuration was changed.')
+        values[key] = value
+    # Older generate-config output omitted these optional Compose defaults.
+    for key, value in {'BIND_ADDRESS': '127.0.0.1', 'APP_PORT': '3000', 'TZ': 'Europe/London'}.items():
+        values.setdefault(key, value)
+    return validate(values)
+
+
+def atomic_write(path, data, exclusive=False):
+    path.parent.mkdir(parents=True, exist_ok=True, mode=0o700)
+    if exclusive:
+        with open(path, 'xb') as stream:
+            os.chmod(path, 0o600)
+            stream.write(data)
+            stream.flush()
+            os.fsync(stream.fileno())
+        return
+    fd, name = tempfile.mkstemp(prefix='.racksmith-', dir=path.parent)
+    try:
+        with os.fdopen(fd, 'wb') as stream:
+            stream.write(data)
+            stream.flush()
+            os.fsync(stream.fileno())
+        os.replace(name, path)
+    finally:
+        if os.path.exists(name):
+            os.unlink(name)
+
+
+def config_bytes(values):
+    validate(values)
+    return ('# Private RackSmith configuration. Use racksmith commands to manage passwords.\n' + ''.join(f'{k}={values[k]}\n' for k in sorted(KEYS))).encode()
+
+
+def run(command, *, data=None, check=True, timeout=600, env=None):
+    try:
+        result = subprocess.run(command, input=data, stdout=subprocess.PIPE, stderr=subprocess.PIPE, timeout=timeout, check=False, env=env)
+    except (OSError, subprocess.TimeoutExpired):
+        raise DeploymentError('A deployment command could not run or timed out. Check Docker and retry; configuration and volumes were retained.') from None
+    if check and result.returncode:
+        # Never echo command args, Docker stderr, environment or SQL: they may contain secrets.
+        raise DeploymentError('Deployment command failed. Run doctor for safe diagnostics. No volumes were deleted.')
+    return result
+
+
+def os_info():
+    values = {}
+    with contextlib.suppress(OSError):
+        for line in Path('/etc/os-release').read_text().splitlines():
+            key, sep, value = line.partition('=')
+            if sep:
+                values[key] = value.strip('"')
+    return values.get('ID', platform.system().lower())
+
+
+def compose_package():
+    if shutil.which('apt-cache'):
+        for package in ('docker-compose-v2', 'docker-compose-plugin'):
+            result = run(['apt-cache', 'policy', package], check=False)
+            if re.search(rb'Candidate:\s+(?!\(none\))\S+', result.stdout):
+                return ['apt-get', 'install', '-y', package]
+    return None
+
+
+def dependencies(install_compose=False):
+    if not shutil.which('docker'):
+        raise DeploymentError('Docker Engine is missing. Install it for your distribution: https://docs.docker.com/engine/install/ . RackSmith will not reinstall Docker.')
+    if run(['docker', 'info'], check=False, timeout=30).returncode:
+        raise DeploymentError('Docker Engine is not reachable. Start Docker and check permissions; on Linux try sudo. Do not make the Docker socket world-writable.')
+    result = run(['docker', 'compose', 'version', '--short'], check=False, timeout=30)
+    if result.returncode:
+        if install_compose and shutil.which('apt-get'):
+            run(['apt-get', 'update'])
+        package = compose_package()
+        hint = 'sudo ' + ' '.join(package) if package else 'Follow https://docs.docker.com/compose/install/linux/ for your distribution'
+        if not install_compose or not package:
+            raise DeploymentError(f'Docker Engine works, but the Compose plugin is missing ({os_info()}). Next step: {hint}. Then rerun installation. Or pass --install-compose to install the available package.')
+        run(package)
+        result = run(['docker', 'compose', 'version', '--short'])
+    if not re.match(rb'v?(?:[2-9]|[1-9][0-9]+)\.', result.stdout.strip()):
+        raise DeploymentError('Docker Compose V2 or newer is required; legacy docker-compose V1 is unsupported.')
+
+
+def local_addresses():
+    addresses = set()
+    with contextlib.suppress(OSError, DeploymentError):
+        result = run(['hostname', '-I'], check=False, timeout=10)
+        for value in result.stdout.decode().split():
+            with contextlib.suppress(ValueError):
+                ip = ipaddress.IPv4Address(value)
+                if not ip.is_loopback and not ip.is_link_local:
+                    addresses.add(str(ip))
+    return sorted(addresses)
+
+
+def ask(prompt, default):
+    if not sys.stdin.isatty():
+        return default
+    return input(f'{prompt} [{default}]: ').strip() or default
+
+
+class Deployment:
+    def __init__(self, directory, project='racksmith'):
+        self.root = Path(directory).resolve()
+        if not re.fullmatch(r'[a-z0-9][a-z0-9_-]*', project):
+            raise DeploymentError('Invalid Compose project name.')
+        self.project = project
+        self.env = self.root / '.env.docker'
+        self.compose = self.root / 'compose.docker.yaml'
+        self.values = read_config(self.env) if self.env.exists() else None
+
+    def dc(self, *args, **kwargs):
+        clean_env = {k: v for k, v in os.environ.items() if k not in KEYS}
+        return run(['docker', 'compose', '--project-name', self.project, '--project-directory', str(self.root), '--env-file', str(self.env), '-f', str(self.compose), *args], env=clean_env, **kwargs)
+
+    def require(self):
+        if self.values is None or not self.compose.is_file():
+            raise DeploymentError('No complete installation here. Run install with the same --directory first.')
+        self.dc('config', '--quiet')
+
+    def healthy(self):
+        self.dc('up', '-d', '--wait', '--wait-timeout', '180', timeout=240)
+        probe = "fetch('http://127.0.0.1:3000/api/health').then(r=>{if(!r.ok)process.exit(1)}).catch(()=>process.exit(1))"
+        self.dc('exec', '-T', 'app', 'node', '-e', probe, timeout=30)
+
+    def install(self, args):
+        if self.values:
+            print('Existing configuration found; preserving passwords, URL, image and volumes.')
+            if not self.compose.exists():
+                atomic_write(self.compose, self.template().read_bytes(), exclusive=True)
+            self.require()
+            self.healthy()
+            return
+        if self.compose.exists():
+            raise DeploymentError('Compose file exists without .env.docker. Restore the original configuration before continuing; new passwords must not be generated for existing data.')
+        # Refuse orphaned project resources after a partial/manual install.
+        for kind in ('volume', 'container'):
+            if run(['docker', kind, 'ls', '-q', '--filter', f'label=com.docker.compose.project={self.project}']).stdout.strip():
+                raise DeploymentError('Existing RackSmith project data found without configuration. Restore its original .env.docker; existing credentials cannot be regenerated.')
+        mode = args.mode or ask('Access: local, lan, or proxy', 'local')
+        if mode not in ('local', 'lan', 'proxy'):
+            raise DeploymentError('Access mode must be local, lan or proxy.')
+        port = str(args.port or ask('Application port', '3000'))
+        addresses = local_addresses()
+        if addresses:
+            print('Detected addresses (verify the correct interface): ' + ', '.join(addresses))
+        suggestion = f'http://localhost:{port}' if mode == 'local' else (f'http://{addresses[0]}:{port}' if mode == 'lan' and len(addresses) == 1 else '')
+        url = args.url or ask('Exact browser URL (your hostname or IP; HTTPS for a proxy)', suggestion)
+        if not url or (mode == 'proxy' and urlsplit(url).scheme != 'https'):
+            raise DeploymentError('Provide --url with your browser-facing origin; proxy mode requires HTTPS.')
+        bind = args.bind or ('0.0.0.0' if mode == 'lan' else '127.0.0.1')
+        if bind == '0.0.0.0':
+            print('LAN binding exposes port ' + port + ' on every IPv4 interface. Restrict access with your network firewall; use HTTPS/VPN for untrusted networks.')
+        values = validate(dict(APP_IMAGE=args.image or DEFAULT_IMAGE, POSTGRES_PASSWORD=secrets.token_hex(24), APP_PASSWORD=secrets.token_urlsafe(32), PUBLIC_URL=url.rstrip('/'), BIND_ADDRESS=bind, APP_PORT=port, TZ=args.timezone or 'UTC'))
+        with socket.socket() as listener:
+            try:
+                listener.bind((bind, int(port)))
+            except OSError:
+                raise DeploymentError('Application port is unavailable. Choose another --port and matching --url. No configuration was created.') from None
+        self.root.mkdir(parents=True, exist_ok=True, mode=0o700)
+        atomic_write(self.env, config_bytes(values), exclusive=True)
+        self.values = values
+        # A failed start is recoverable by rerunning install. Keep credentials intact.
+        atomic_write(self.compose, self.template().read_bytes(), exclusive=True)
+        self.dc('config', '--quiet')
+        self.dc('pull')
+        self.healthy()
+
+    def template(self):
+        template = Path(__file__).resolve().with_name('compose.docker.yaml')
+        return template if template.exists() else Path(__file__).resolve().parent.parent / 'compose.docker.yaml'
+
+    def backup(self):
+        self.require()
+        target = self.root / 'backups' / (datetime.datetime.now(datetime.timezone.utc).strftime('%Y%m%dT%H%M%S') + '-' + secrets.token_hex(3))
+        target.mkdir(parents=True, mode=0o700)
+        running = bool(self.dc('ps', '--status', 'running', '-q', 'app').stdout.strip())
+        self.dc('stop', 'app')
+        try:
+            self.dc('up', '-d', '--wait', '--wait-timeout', '120', 'postgres', timeout=180)
+            dump = self.dc('exec', '-T', 'postgres', 'pg_dump', '-U', 'homelab', '-d', 'homelab', '-Fc').stdout
+            export = "const f=require('fs');let o={};for(const n of ['integration-key','session-key']){o[n]=f.readFileSync('/data/'+n,'utf8').trim();if(!/^[a-f0-9]{64}$/i.test(o[n]))process.exit(1)}process.stdout.write(JSON.stringify(o))"
+            keys = self.dc('run', '--rm', '--no-deps', '-T', '--entrypoint', 'node', 'app', '-e', export).stdout
+            data = self.dc('run', '--rm', '--no-deps', '-T', '--entrypoint', 'tar', 'app', '-czf', '-', '-C', '/data', '.').stdout
+            atomic_write(target / 'database.dump', dump)
+            atomic_write(target / 'keys.json', keys)
+            atomic_write(target / 'app-data.tar.gz', data)
+            atomic_write(target / '.env.docker', self.env.read_bytes())
+            atomic_write(target / 'compose.docker.yaml', self.compose.read_bytes())
+            atomic_write(target / 'manifest.json', json.dumps({'format': 1, 'image': self.values['APP_IMAGE']}).encode())
+        except BaseException:
+            print('Backup did not complete; do not use this incomplete backup directory.', file=sys.stderr)
+            raise
+        finally:
+            if running:
+                self.healthy()
+        print('Private backup saved: ' + str(target))
+        return target
+
+    def restore(self, source, confirmed):
+        source = Path(source).resolve()
+        if not confirmed:
+            raise DeploymentError('Restore replaces the managed database and keys. Supply --confirm after reviewing the backup; a safety backup of the current installation is created first.')
+        manifest = json.loads((source / 'manifest.json').read_text())
+        if not isinstance(manifest, dict) or manifest.get('format') != 1:
+            raise DeploymentError('Unsupported backup format.')
+        saved = read_config(source / '.env.docker')
+        keys = json.loads((source / 'keys.json').read_text())
+        if not isinstance(keys, dict) or set(keys) != {'integration-key', 'session-key'} or any(not isinstance(v, str) or not re.fullmatch('[a-fA-F0-9]{64}', v) for v in keys.values()):
+            raise DeploymentError('Backup encryption/session keys are invalid.')
+        dump = (source / 'database.dump').read_bytes()
+        if not dump.startswith(b'PGDMP'):
+            raise DeploymentError('Backup must contain a PostgreSQL custom-format dump.')
+        data = (source / 'app-data.tar.gz').read_bytes()
+        with tarfile.open(fileobj=io.BytesIO(data), mode='r:gz') as archive:
+            for member in archive.getmembers():
+                name = Path(member.name)
+                if name.is_absolute() or '..' in name.parts or not (member.isfile() or member.isdir()):
+                    raise DeploymentError('Unsafe path or unsupported file in app-data backup.')
+            for name, value in keys.items():
+                members = [m for m in archive.getmembers() if Path(m.name).as_posix() == name]
+                if len(members) != 1 or not members[0].isfile() or archive.extractfile(members[0]).read().decode().strip() != value:
+                    raise DeploymentError('Backup key manifest does not match app-data contents.')
+        self.backup()
+        self.dc('stop', 'app')
+        # Keep this deployment's database password and networking; restore app password/image.
+        self.values.update(APP_PASSWORD=saved['APP_PASSWORD'], APP_IMAGE=saved['APP_IMAGE'])
+        atomic_write(self.env, config_bytes(self.values))
+        self.dc('exec', '-T', 'postgres', 'pg_restore', '-U', 'homelab', '-d', 'homelab', '--clean', '--if-exists', '--single-transaction', '--exit-on-error', data=dump)
+        self.dc('run', '--rm', '--no-deps', '-T', '--entrypoint', 'tar', 'app', '-xzf', '-', '--no-same-owner', '-C', '/data', data=data)
+        self.healthy()
+        print('Database and matching keys restored. Current LAN/URL settings retained; use the backup administrator password.')
+
+    def rotate(self, database=False):
+        self.require()
+        old = dict(self.values)
+        value = secrets.token_hex(24)
+        if database:
+            self.backup()
+        self.dc('stop', 'app')
+        def sql(password):
+            self.dc('exec', '-T', 'postgres', 'psql', '-U', 'homelab', '-d', 'homelab', '-v', 'ON_ERROR_STOP=1', data=f"ALTER ROLE homelab PASSWORD '{password}';\n".encode())
+        try:
+            if database:
+                sql(value)
+            self.values['POSTGRES_PASSWORD' if database else 'APP_PASSWORD'] = value
+            atomic_write(self.env, config_bytes(self.values))
+            self.dc('up', '-d', '--force-recreate', 'app')
+            self.healthy()
+        except BaseException:
+            if database:
+                sql(old['POSTGRES_PASSWORD'])
+            self.values = old
+            atomic_write(self.env, config_bytes(old))
+            self.dc('up', '-d', '--force-recreate', 'app')
+            raise
+        print('Database password rotated in PostgreSQL and configuration.' if database else 'Administrator password reset; existing sessions are invalid. Retrieve it with: sudo grep ^APP_PASSWORD= ' + str(self.env))
+
+    def doctor(self):
+        self.require()
+        print('Configuration: valid; secrets omitted. Image: ' + self.values['APP_IMAGE'])
+        for service in ('postgres', 'app'):
+            ids = self.dc('ps', '-a', '-q', service).stdout.decode().split()
+            if not ids:
+                print(service + ': missing; run install to resume.')
+                continue
+            info = json.loads(run(['docker', 'inspect', '--format', '{{json .State}}', ids[0]]).stdout)
+            print(service + ': ' + info.get('Status', 'unknown') + '; health: ' + info.get('Health', {}).get('Status', 'unavailable'))
+        probe = "const{Pool}=require('pg');const p=new Pool({connectionString:process.env.DATABASE_URL,connectionTimeoutMillis:5000});p.query('SELECT 1').then(()=>p.end()).catch(()=>process.exit(1))"
+        result = self.dc('exec', '-T', 'app', 'node', '-e', probe, check=False, timeout=15)
+        print('Database login from app: ' + ('OK' if result.returncode == 0 else 'failed/unavailable; if the env password was edited, restore the original before rotating it.'))
+        probe = "const f=require('fs');f.accessSync('/data',f.constants.W_OK);for(const n of ['integration-key','session-key'])if(!/^[a-f0-9]{64}$/i.test(f.readFileSync('/data/'+n,'utf8').trim()))process.exit(1)"
+        result = self.dc('exec', '-T', 'app', 'node', '-e', probe, check=False, timeout=15)
+        print('Persistent encryption/session keys: ' + ('readable and valid' if result.returncode == 0 else 'unavailable; check app health and /data permissions (UID 1001). Never regenerate keys for an existing database.'))
+        for service in ('postgres', 'app'):
+            ids = self.dc('ps', '-a', '-q', service).stdout.decode().split()
+            if ids:
+                mounts = json.loads(run(['docker', 'inspect', '--format', '{{json .Mounts}}', ids[0]]).stdout)
+                print(service + ' persistent storage: ' + ('present' if any(m.get('Type') == 'volume' for m in mounts) else 'missing/nonstandard; verify your mounts'))
+        print('Browser URL: ' + self.values['PUBLIC_URL'] + '. Verify client DNS, routing, firewall and reverse proxy separately.')
+
+    def configure(self, args):
+        changes = {key: value for key, value in {'PUBLIC_URL': args.url, 'BIND_ADDRESS': args.bind, 'APP_PORT': args.port, 'TZ': args.timezone}.items() if value is not None}
+        if not changes:
+            raise DeploymentError('Choose --url, --bind, --port or --timezone. Existing settings are preserved.')
+        updated = validate(dict(self.values, **changes))
+        previous = self.env.read_bytes()
+        try:
+            atomic_write(self.env, config_bytes(updated))
+            self.dc('up', '-d', '--force-recreate', 'app')
+            self.healthy()
+        except BaseException:
+            atomic_write(self.env, previous)
+            with contextlib.suppress(DeploymentError):
+                self.dc('up', '-d', '--force-recreate', 'app')
+            raise
+        self.values = updated
+        print('Connection settings updated. Browser URL: ' + updated['PUBLIC_URL'])
+
+    def update(self, image):
+        updated = validate(dict(self.values, APP_IMAGE=image))
+        self.backup()
+        previous = self.env.read_bytes()
+        try:
+            atomic_write(self.env, config_bytes(updated))
+            self.values = updated
+            self.dc('pull', 'app')
+            self.healthy()
+        except BaseException:
+            atomic_write(self.env, previous)
+            self.values = read_config(self.env)
+            print('Previous image selection restored. A safety backup is available; database migrations are not automatically rolled back.', file=sys.stderr)
+            with contextlib.suppress(DeploymentError):
+                self.healthy()
+            raise
+        print('Update healthy. PostgreSQL data and encryption keys preserved.')
+
+
+def main(argv=None):
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument('--directory', default='/opt/racksmith')
+    parser.add_argument('--project', default='racksmith', help='Keep the original project name when adopting an installation.')
+    commands = parser.add_subparsers(dest='command', required=True)
+    install = commands.add_parser('install')
+    install.add_argument('--directory', default=argparse.SUPPRESS)
+    install.add_argument('--project', default=argparse.SUPPRESS)
+    for flag in ('mode', 'url', 'bind', 'port', 'timezone', 'image'):
+        install.add_argument('--' + flag)
+    install.add_argument('--install-compose', action='store_true')
+    for name in ('status', 'doctor', 'logs', 'restart', 'backup', 'password-reset', 'db-password-rotate'):
+        commands.add_parser(name)
+    update = commands.add_parser('update')
+    update.add_argument('--image', required=True, help='Explicit version tag or immutable digest.')
+    configure = commands.add_parser('configure')
+    for flag in ('url', 'bind', 'port', 'timezone'):
+        configure.add_argument('--' + flag)
+    restore = commands.add_parser('restore')
+    restore.add_argument('backup_directory')
+    restore.add_argument('--confirm', action='store_true')
+    uninstall = commands.add_parser('uninstall')
+    uninstall.add_argument('--confirm', action='store_true')
+    args = parser.parse_args(argv)
+    deployment = None
+    try:
+        dependencies(getattr(args, 'install_compose', False))
+        deployment = Deployment(args.directory, args.project)
+        if deployment.env.exists():
+            os.chmod(deployment.env, 0o600)
+        deployment.root.mkdir(parents=True, exist_ok=True, mode=0o700)
+        # Serialise installers, backups and mutations, including interrupted invocations.
+        import fcntl
+        with open(deployment.root / '.management.lock', 'a') as lock:
+            try:
+                fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
+            except BlockingIOError:
+                raise DeploymentError('Another RackSmith management command is running.') from None
+            if args.command == 'install':
+                deployment.install(args)
+                print('RackSmith is ready: ' + deployment.values['PUBLIC_URL'])
+                print('Retrieve the administrator password privately: sudo grep ^APP_PASSWORD= ' + str(deployment.env))
+                print('Next: racksmith status | racksmith doctor | racksmith backup')
+            else:
+                deployment.require()
+                if args.command in ('status', 'doctor'):
+                    deployment.doctor()
+                elif args.command == 'logs':
+                    text = deployment.dc('logs', '--no-color', '--tail=100').stdout.decode(errors='replace')
+                    for key in ('APP_PASSWORD', 'POSTGRES_PASSWORD'):
+                        text = text.replace(deployment.values[key], '[REDACTED]')
+                    # Integration credentials are not logged by the app; redact token-looking fields defensively.
+                    text = re.sub(r'(?i)((?:password|secret|token|api.?key)\s*[=:]\s*)\S+', r'\1[REDACTED]', text)
+                    print(text)
+                elif args.command == 'restart':
+                    deployment.dc('restart', 'app')
+                    deployment.healthy()
+                elif args.command == 'configure':
+                    deployment.configure(args)
+                elif args.command == 'backup':
+                    deployment.backup()
+                elif args.command == 'restore':
+                    deployment.restore(args.backup_directory, args.confirm)
+                elif args.command in ('password-reset', 'db-password-rotate'):
+                    deployment.rotate(args.command == 'db-password-rotate')
+                elif args.command == 'uninstall':
+                    if not args.confirm:
+                        raise DeploymentError('Use uninstall --confirm to remove containers/network. Volumes, backups, keys and configuration will be preserved.')
+                    deployment.dc('down')
+                    print('Containers removed. All volumes, configuration, keys and backups retained. Run install to resume.')
+                elif args.command == 'update':
+                    deployment.update(args.image)
+        return 0
+    except (DeploymentError, OSError, ValueError, KeyError, tarfile.TarError, KeyboardInterrupt) as error:
+        # OS errors may include paths but no configuration contents. Never dump tracebacks or subprocess output.
+        message = str(error) if isinstance(error, DeploymentError) else 'Operation interrupted or a file/backup could not be read. Configuration and volumes were retained; use doctor before retrying.'
+        print('RackSmith: ' + message, file=sys.stderr)
+        return 1
+
+
+if __name__ == '__main__':
+    sys.exit(main())

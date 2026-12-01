@@ -2,20 +2,25 @@
 
 Repository: https://github.com/Kaevyx/RackSmith
 
-Image: `ghcr.io/kaevyx/racksmith` (available after the publishing workflow runs).
+Image: `ghcr.io/kaevyx/racksmith` (public amd64/arm64 images).
 
 The image contains the web app, background health worker and PostgreSQL metrics collector. PostgreSQL itself runs in a separate container or on your existing database server. A new installation starts with an empty inventory; it contains no preconfigured integrations or credentials.
 
 ## Recommended: Docker Compose
 
+For Linux servers, use the [guided installer](INSTALL.md). It validates Docker/Compose, generates credentials, configures your own URL, waits for readiness and installs the `racksmith` management command. No fixed LAN address is used. Existing Docker installations are reused; missing Compose packages are detected from the available repository rather than assumed.
+
+## Manual Docker Compose
+
 Download `compose.docker.yaml` from the repository into an empty folder. Generate unique credentials locally:
 
 ```sh
-docker run --rm ghcr.io/kaevyx/racksmith:latest generate-config > .env.docker
+umask 077
+test ! -e .env.docker && docker run --rm ghcr.io/kaevyx/racksmith:1.0.3 generate-config > .env.docker
 docker compose --env-file .env.docker -f compose.docker.yaml up -d
 ```
 
-Open http://localhost:3000. The generated `APP_PASSWORD` in `.env.docker` is your sign-in password. Keep that file private. Do not run the generate command over an existing configuration file: it replaces the generated passwords. The generated database password is hex, so it can safely appear in a PostgreSQL URL. If you choose your own database password, URL-encode reserved characters in the app's connection string.
+Open http://localhost:3000. The generated `APP_PASSWORD` in `.env.docker` is your sign-in password. Keep that file private. On PowerShell, use `if (!(Test-Path .env.docker)) { docker run --rm ghcr.io/kaevyx/racksmith:1.0.3 generate-config | Set-Content -Encoding ascii .env.docker }`; protect it with your account’s filesystem permissions. Do not run the generate command over an existing configuration file: it replaces the generated passwords. The generated database password is hex, so it can safely appear in a PostgreSQL URL. If you choose your own database password, URL-encode reserved characters in the app's connection string.
 
 The default port binding is loopback-only. For access from other devices on a trusted LAN/VPN, edit `.env.docker`:
 
@@ -74,7 +79,25 @@ Monitoring runs from inside the container. Confirm it can route to your LAN and 
 
 For a private CA, mount a PEM bundle read-only and set `NODE_EXTRA_CA_CERTS=/run/certs/homelab-ca.pem`. Keep certificate verification enabled. Changes to certificate trust require a container restart.
 
-## Updates and operations
+## Image selection and updates
+
+The guided installer pins stable release `1.0.3` by default. `:latest` follows stable releases and can change when pulled; `:edge` follows development. `:1.0.3` selects a release, `:sha-…` selects a build's short commit tag, and `@sha256:…` pins an immutable manifest digest. Use a digest for strict reproducibility. Updates never choose a new application version automatically.
+
+For managed Linux installations:
+
+```sh
+sudo racksmith update --image ghcr.io/kaevyx/racksmith:VERSION
+sudo racksmith backup
+sudo racksmith doctor
+sudo racksmith password-reset
+sudo racksmith db-password-rotate
+```
+
+Replace VERSION with an actual published version. See [backup/restore and safe uninstall](INSTALL.md#backup-and-restore). The utility validates the seven settings in `.env.docker`, rejects duplicate/malformed assignments, and never executes the file as a shell script. Secrets are generated locally and omitted from diagnostics. Custom Compose features remain an advanced manual workflow.
+
+Changing POSTGRES_PASSWORD in an environment file **does not** update the password in an existing PostgreSQL volume. Managed installations should use `racksmith db-password-rotate`, which changes PostgreSQL itself and the configuration together. Never delete a volume to fix a password mismatch.
+
+For manually managed Compose installations:
 
 ```sh
 docker compose --env-file .env.docker -f compose.docker.yaml pull
@@ -99,3 +122,17 @@ For local Compose testing, generate .env.docker using `racksmith:local`, then ch
 The GitHub workflow tests the app and builds linux/amd64 and linux/arm64 images. Main pushes publish `edge`; pushing `v1.0.3` publishes `1.0.3`, `1.0` and `latest` to GHCR using the repository's GITHUB_TOKEN. No Docker Hub account or registry password is required. Enable Actions and set the GHCR package visibility to Public for anonymous pulls. ARM64 publication runs in GitHub CI; local validation is on AMD64.
 
 Before the first public release: confirm the owner is Kaevyx, choose the version tag, verify the image workflow succeeds, and make the GHCR package public. Do not commit configuration files or upload a populated /data volume.
+
+## Environment reference
+
+| Setting | Purpose |
+| --- | --- |
+| APP_IMAGE | Explicit official image tag or immutable digest. |
+| POSTGRES_PASSWORD | Generated database credential; use db-password-rotate after first boot. |
+| APP_PASSWORD | Shared dashboard administrator password, at least 16 characters. |
+| PUBLIC_URL | Exact canonical browser origin using your own hostname/IP and port. |
+| BIND_ADDRESS | Host IPv4 listener: 127.0.0.1 for host-only, 0.0.0.0 for all interfaces, or a specific host address. |
+| APP_PORT | Host port forwarded to container port 3000. |
+| TZ | IANA timezone; installer defaults to UTC and accepts e.g. Europe/London. |
+
+The installer creates all seven settings. Manual Compose uses its template defaults for omitted non-secret values. PostgreSQL port 5432 is not published. The container loopback address is separate from the Docker host's LAN address.

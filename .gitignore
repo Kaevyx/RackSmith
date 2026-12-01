@@ -15,3 +15,5 @@ node_modules.corrupt-*/
 *.zip
 dashboard-preview.png
 .release/
+__pycache__/
+*.pyc

@@ -15,20 +15,23 @@ A self-hosted dashboard for the servers and services in your homelab. Built with
 
 ## Run with Docker
 
-The recommended setup uses two containers: RackSmith and PostgreSQL. Download `compose.docker.yaml` into an empty folder, then run:
+On a Linux server with Docker installed, download and review the installer, then choose local-only, LAN or HTTPS proxy access:
 
 ```sh
-docker run --rm ghcr.io/kaevyx/racksmith:latest generate-config > .env.docker
-docker compose --env-file .env.docker -f compose.docker.yaml up -d
+curl -fsSL https://raw.githubusercontent.com/Kaevyx/RackSmith/main/install.sh -o install-racksmith.sh
+less install-racksmith.sh
+sudo bash install-racksmith.sh
 ```
 
-Open **http://localhost:3000** and sign in using the generated APP_PASSWORD in .env.docker. Each installation starts with an empty inventory. Add your own servers/services and configure their integrations through Settings.
+The installer generates private credentials, starts PostgreSQL and RackSmith, waits for health checks, and prints your chosen browser URL and password retrieval instructions. Every installation uses its own hostname or IP. Existing configuration and data are preserved on reruns.
 
-The image will be available after the first GitHub publishing workflow completes. To try the source before publication, build `racksmith:local` and follow [the local image instructions](docs/DOCKER.md#build-and-publish).
+Use `sudo racksmith status`, `sudo racksmith doctor` and `sudo racksmith backup` to manage the stack. Updates require an explicit image choice and take a safety backup. See the [beginner installation guide](docs/INSTALL.md) for prerequisites, LAN/proxy access, updates, password rotation and restore.
 
-Already have PostgreSQL? Use [the docker run instructions](docs/DOCKER.md#existing-postgresql-docker-run).
+Windows/macOS: use [manual Docker Compose](docs/DOCKER.md#manual-docker-compose). Already have PostgreSQL? Use [the docker run instructions](docs/DOCKER.md#existing-postgresql-docker-run).
 
 ## Documentation
+
+- [Linux installation and management](docs/INSTALL.md)
 
 - [Native Proxmox LXC installation (experimental)](docs/LXC.md)
 - [Docker installation, backups, updates and networking](docs/DOCKER.md)

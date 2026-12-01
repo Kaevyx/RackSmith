@@ -31,6 +31,11 @@ jobs:
           cache: npm
       - run: npm ci --no-audit --no-fund
       - run: npm run typecheck
+      - name: Validate deployment management
+        run: |
+          python3 -m unittest discover -s scripts -p test_deployment.py
+          bash -n install.sh
+          shellcheck install.sh
       - name: Validate native LXC installer
         run: |
           bash -n scripts/install-lxc.sh
