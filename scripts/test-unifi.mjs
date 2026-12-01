@@ -1,0 +1,16 @@
+import fs from 'node:fs';
+import assert from 'node:assert/strict';
+import ts from 'typescript';
+const encode=s=>'data:text/javascript;base64,'+Buffer.from(s).toString('base64');
+const stub=encode('export async function unifiConfig(){return {url:"https://test.invalid",secret:"fake-key"}}');
+let source=ts.transpileModule(fs.readFileSync(new URL('../lib/unifi.ts',import.meta.url),'utf8'),{compilerOptions:{module:ts.ModuleKind.ESNext,target:ts.ScriptTarget.ES2022}}).outputText;
+source=source.replaceAll("'./integration-config'",JSON.stringify(stub));
+const {unifiList,unifiRequest,pick}=await import(encode(source));
+let calls=0;
+globalThis.fetch=async(url,options)=>{calls++;assert.equal(options.redirect,'error');assert.equal(options.headers['X-API-Key'],'fake-key');assert.ok(String(url).startsWith('https://test.invalid/proxy/network/integration/v1/sites'));const offset=Number(new URL(url).searchParams.get('offset'));return Response.json({totalCount:101,data:Array.from({length:offset===0?100:1},(_,i)=>({id:offset+i}))})};
+assert.equal((await unifiList('/sites')).length,101);assert.equal(calls,2);
+globalThis.fetch=async()=>Response.json({},{status:401});await assert.rejects(()=>unifiRequest('/sites'),/local Network integration key/);
+globalThis.fetch=async()=>Response.json({},{status:404});await assert.rejects(()=>unifiRequest('/sites'),/unavailable/);
+globalThis.fetch=async()=>Response.json({data:null});await assert.rejects(()=>unifiList('/sites'),/Unexpected/);
+assert.deepEqual(pick({id:'a',name:'Device',secret:'hidden',nested:{}},['id','name','nested']),{id:'a',name:'Device'});
+console.log('UniFi tests passed: pagination, encrypted-config use, redirect protection, API errors, and response field filtering. No network calls made.');

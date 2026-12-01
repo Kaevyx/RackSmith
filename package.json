@@ -1,0 +1,33 @@
+{
+  "name": "racksmith",
+  "version": "1.0.0",
+  "private": true,
+  "scripts": {
+    "dev": "node scripts/local-server.mjs dev",
+    "build": "next build",
+    "start": "node scripts/local-server.mjs start",
+    "typecheck": "tsc --noEmit",
+    "monitor": "node --env-file=.env scripts/database-collector.mjs",
+    "monitor:health": "node --env-file=.env scripts/health-worker.mjs"
+  },
+  "dependencies": {
+    "next": "^16.0.0",
+    "react": "^19.2.0",
+    "react-dom": "^19.2.0",
+    "pg": "^8.16.3",
+    "lucide-react": "^0.468.0",
+    "zod": "^4.0.0"
+  },
+  "devDependencies": {
+    "typescript": "^5.9.0",
+    "@types/node": "^24.0.0",
+    "@types/react": "^19.2.0",
+    "@types/react-dom": "^19.2.0",
+    "@types/pg": "^8.15.0"
+  },
+  "license": "MIT",
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/Kaevyx/racksmith.git"
+  }
+}

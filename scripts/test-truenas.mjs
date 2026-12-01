@@ -1,0 +1,15 @@
+import fs from 'node:fs';
+import assert from 'node:assert/strict';
+import ts from 'typescript';
+const encode=s=>'data:text/javascript;base64,'+Buffer.from(s).toString('base64');
+const db=encode('export async function db(){return {query:async()=>({rows:[{url:"https://nas.invalid",token_id:globalThis.apiMode,secret:"fake"}]})}}');
+const secret=encode('export function decryptSecret(s){return s}');
+let source=ts.transpileModule(fs.readFileSync(new URL('../lib/truenas.ts',import.meta.url),'utf8'),{compilerOptions:{module:ts.ModuleKind.ESNext,target:ts.ScriptTarget.ES2022}}).outputText.replaceAll("'./db'",JSON.stringify(db)).replaceAll("'./integration-config'",JSON.stringify(secret));
+const {truenasSnapshot}=await import(encode(source));
+globalThis.apiMode='legacy';const calls=[];
+globalThis.fetch=async(url,options)=>{assert.equal(options.redirect,'error');calls.push(String(url));return Response.json(String(url).endsWith('/system/info')?{hostname:'NAS',version:'test',password:'hidden'}:[])};
+let d=await truenasSnapshot();assert.equal(d.system.hostname,'NAS');assert.ok(!('password' in d.system));assert.equal(calls.length,6);
+globalThis.apiMode='modern';const methods=[];
+globalThis.WebSocket=class extends EventTarget{constructor(){super();queueMicrotask(()=>this.dispatchEvent(new Event('open')))}send(raw){const r=JSON.parse(raw);methods.push(r.method);const result=r.method==='auth.login_with_api_key'?true:r.method==='system.info'?{hostname:'NAS',version:'25.10',secret:'hidden'}:[];queueMicrotask(()=>this.dispatchEvent(new MessageEvent('message',{data:JSON.stringify({id:r.id,result})})))}close(){this.dispatchEvent(new Event('close'))}};
+d=await truenasSnapshot();assert.equal(d.system.hostname,'NAS');assert.ok(!('secret' in d.system));assert.ok(methods.every(m=>['auth.login_with_api_key','system.info','pool.query','disk.query','pool.dataset.query','alert.list','service.query'].includes(m)));
+console.log('TrueNAS tests passed: modern RPC, legacy reads, credential filtering, and read-only method allowlist. No NAS connection made.');

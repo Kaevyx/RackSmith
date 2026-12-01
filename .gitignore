@@ -1,0 +1,17 @@
+node_modules/
+.next/
+.env*
+!.env.example
+*.tsbuildinfo
+.logs/
+.local/
+
+node_modules.corrupt-*/
+*.corrupt-*
+!.env.docker.example
+*.log
+*.sql
+*.dump
+*.zip
+dashboard-preview.png
+.release/

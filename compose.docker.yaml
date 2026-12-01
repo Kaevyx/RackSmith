@@ -1,0 +1,41 @@
+# Separate from compose.yaml: never reuses your local development volumes.
+name: racksmith
+services:
+  postgres:
+    image: postgres:17-alpine
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: homelab
+      POSTGRES_DB: homelab
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?Generate .env.docker first}
+    command: ["postgres", "-c", "shared_preload_libraries=pg_stat_statements", "-c", "compute_query_id=auto"]
+    volumes:
+      - postgres_data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U homelab -d homelab"]
+      interval: 5s
+      timeout: 5s
+      retries: 12
+  app:
+    image: ${APP_IMAGE:-ghcr.io/kaevyx/racksmith:latest}
+    restart: unless-stopped
+    init: true
+    stop_grace_period: 15s
+    depends_on:
+      postgres:
+        condition: service_healthy
+    environment:
+      DATABASE_URL: postgresql://homelab:${POSTGRES_PASSWORD:?Generate .env.docker first}@postgres:5432/homelab
+      APP_PASSWORD: ${APP_PASSWORD:?Set an administrator password of at least 16 characters}
+      PUBLIC_URL: ${PUBLIC_URL:-http://localhost:3000}
+      TZ: ${TZ:-Europe/London}
+    ports:
+      - "${BIND_ADDRESS:-127.0.0.1}:${APP_PORT:-3000}:3000"
+    volumes:
+      - app_data:/data
+    security_opt:
+      - no-new-privileges:true
+    cap_drop: [ALL]
+volumes:
+  postgres_data:
+  app_data:

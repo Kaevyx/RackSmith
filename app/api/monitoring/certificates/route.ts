@@ -1,0 +1,3 @@
+import {db} from '@/lib/db';
+export const dynamic='force-dynamic';
+export async function GET(){try{const rows=(await(await db()).query(`SELECT e.id,e.name,e.kind,e.url,e.status,e."checkedAt" AS checked_at,e.maintenance_until,e.diagnostics->'tls'->>'status' AS verification,c.expires_at,c.issuer,c.last_verified_at,CEIL(EXTRACT(EPOCH FROM(c.expires_at-NOW()))/86400)::int AS days_remaining FROM entries e LEFT JOIN monitored_certificates c ON c.entry_id=e.id AND c.target_url=e.url WHERE e.url LIKE 'https:%' AND LOWER(e.type)<>'postgresql' ORDER BY c.expires_at ASC NULLS LAST,e.name`)).rows;return Response.json({certificates:rows},{headers:{'Cache-Control':'no-store'}})}catch{return Response.json({error:'Could not load certificate monitoring.'},{status:503})}}

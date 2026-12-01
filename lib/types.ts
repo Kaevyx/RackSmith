@@ -1,0 +1,2 @@
+import type {Diagnostics} from './health-types';
+export type Entry = {id:string; name:string; kind:'service'|'server'; type:string; url:string; host:string; description:string; status:'unknown'|'online'|'offline'; latency:number|null; checkedAt:string|null; checkError?:string|null; favorite?:boolean; checkMode?:'manual'|'automatic'; failure_threshold?:number;maintenance_until?:string|null;diagnostics?:Diagnostics|null; checkInterval?:number};

@@ -1,0 +1,18 @@
+import fs from 'node:fs';
+import assert from 'node:assert/strict';
+import ts from 'typescript';
+const source=fs.readFileSync(new URL('../lib/request-origin.ts',import.meta.url),'utf8');
+const js=ts.transpileModule(source,{compilerOptions:{module:ts.ModuleKind.ESNext,target:ts.ScriptTarget.ES2022}}).outputText;
+const {sameOrigin}=await import('data:text/javascript;base64,'+Buffer.from(js).toString('base64'));
+const req=(origin,host='localhost:3000',site='same-origin')=>new Request('http://127.0.0.1:3000/api/entries',{headers:{...(origin?{Origin:origin}:{}),Host:host,'Sec-Fetch-Site':site}});
+assert.equal(sameOrigin(req('http://localhost:3000')),true);
+assert.equal(sameOrigin(req('http://127.0.0.1:3000')),true);
+assert.equal(sameOrigin(req('http://[::1]:3000')),true);
+assert.equal(sameOrigin(req('http://example.com')),false);
+assert.equal(sameOrigin(req('http://localhost:4000')),false);
+assert.equal(sameOrigin(req('https://localhost:3000')),false);
+assert.equal(sameOrigin(req('null')),false);
+assert.equal(sameOrigin(req(null)),false);
+assert.equal(sameOrigin(req('http://localhost:3000','localhost:3000','cross-site')),false);
+assert.equal(sameOrigin(req('http://localhost.evil.test:3000')),false);
+console.log('Origin validation passed: loopback aliases accepted; foreign origins, ports, schemes, missing origins, and cross-site requests rejected.');

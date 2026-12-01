@@ -1,0 +1,22 @@
+import fs from 'node:fs';
+import assert from 'node:assert/strict';
+import ts from 'typescript';
+const encode=s=>'data:text/javascript;base64,'+Buffer.from(s).toString('base64');
+const compile=p=>ts.transpileModule(fs.readFileSync(new URL('../'+p,import.meta.url),'utf8'),{compilerOptions:{module:ts.ModuleKind.ESNext,target:ts.ScriptTarget.ES2022}}).outputText;
+const configStub=encode('export async function proxmoxConfig(){return {url:process.env.PROXMOX_URL,id:process.env.PROXMOX_TOKEN_ID,secret:process.env.PROXMOX_TOKEN_SECRET}}');
+const helper=encode(compile('lib/proxmox.ts').replaceAll("'@/lib/integration-config'",JSON.stringify(configStub)));
+const originHelper=encode(compile('lib/request-origin.ts'));
+const moduleFor=p=>import(encode(compile(p).replaceAll("'@/lib/proxmox'",JSON.stringify(helper)).replaceAll("'zod'",JSON.stringify(import.meta.resolve('zod'))).replaceAll("'@/lib/request-origin'",JSON.stringify(originHelper))));
+const power=await moduleFor('app/api/proxmox/power/route.ts'),task=await moduleFor('app/api/proxmox/task/route.ts');
+process.env.PROXMOX_URL='https://test.invalid';process.env.PROXMOX_TOKEN_ID='test@pve!test';process.env.PROXMOX_TOKEN_SECRET='fake';
+let calls=[];let state='running';let fail=false;
+globalThis.fetch=async(url,options)=>{calls.push({url:String(url),method:options.method});if(fail)return Response.json({},{status:403});return Response.json({data:String(url).endsWith('/status/current')?{status:state}:options.method==='POST'?'UPID:pve:example:':{status:'stopped',exitstatus:'OK'}})};
+const request=(body,origin='http://localhost:3000')=>new Request('http://localhost:3000/api/proxmox/power',{method:'POST',headers:{Origin:origin,'Content-Type':'application/json'},body:JSON.stringify(body)});
+for(const type of ['qemu','lxc'])for(const action of ['start','shutdown','reboot','stop']){state=action==='start'?'stopped':'running';calls=[];const r=await power.POST(request({node:'pve',type,vmid:100,action,confirmed:true}));assert.equal(r.status,202);assert.equal(calls.length,2);assert.equal(calls[1].method,'POST');assert.ok(calls[1].url.endsWith(`/${type}/100/status/${action}`))}
+calls=[];assert.equal((await power.POST(request({},'http://other.invalid'))).status,403);assert.equal(calls.length,0);
+assert.equal((await power.POST(request({node:'pve',type:'qemu',vmid:100,action:'delete',confirmed:true}))).status,400);
+assert.equal((await power.POST(request({node:'pve',type:'qemu',vmid:100,action:'stop'}))).status,400);
+state='running';calls=[];assert.equal((await power.POST(request({node:'pve',type:'qemu',vmid:100,action:'start',confirmed:true}))).status,409);assert.equal(calls.length,1);
+fail=true;assert.equal((await power.POST(request({node:'pve',type:'lxc',vmid:100,action:'stop',confirmed:true}))).status,502);fail=false;
+const result=await task.GET(new Request('http://localhost:3000/api/proxmox/task?node=pve&upid=UPID:pve:example:'));assert.deepEqual(await result.json(),{status:'stopped',exitstatus:'OK'});
+console.log('Passed: eight guest power flows, origin/confirmation/action validation, state conflict, permission errors, and task completion. No network requests made.');

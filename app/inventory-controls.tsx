@@ -1,0 +1,9 @@
+import {LayoutGrid,List} from 'lucide-react';
+export type InventoryPreferences={view:'grid'|'list';sort:string;kind:string;interval:number};
+export const defaults:InventoryPreferences={view:'grid',sort:'name',kind:'all',interval:0};
+export function readPreferences():InventoryPreferences{
+ try{const v=JSON.parse(localStorage.getItem('homelab-inventory')||'{}');return {view:v.view==='list'?'list':'grid',sort:['name','status','latency','checked'].includes(v.sort)?v.sort:'name',kind:['all','server','service'].includes(v.kind)?v.kind:'all',interval:[0,30,60,300].includes(v.interval)?v.interval:0}}catch{return defaults}
+}
+export default function InventoryControls({value,onChange,overview}:{value:InventoryPreferences;onChange:(value:InventoryPreferences)=>void;overview:boolean}){
+ return <div className="inventory-controls">{overview&&<label>Show<select aria-label="Entry Kind" value={value.kind} onChange={e=>onChange({...value,kind:e.target.value})}><option value="all">Servers & Services</option><option value="server">Servers Only</option><option value="service">Services Only</option></select></label>}<label>Sort By<select aria-label="Sort inventory" value={value.sort} onChange={e=>onChange({...value,sort:e.target.value})}><option value="name">Name A–Z</option><option value="status">Needs Attention First</option><option value="latency">Fastest Response</option><option value="checked">Recently Checked</option></select></label><div className="view-toggle" role="group" aria-label="Inventory layout"><button type="button" aria-label="Card view" aria-pressed={value.view==='grid'} onClick={()=>onChange({...value,view:'grid'})}><LayoutGrid size={16}/></button><button type="button" aria-label="List view" aria-pressed={value.view==='list'} onClick={()=>onChange({...value,view:'list'})}><List size={16}/></button></div></div>
+}

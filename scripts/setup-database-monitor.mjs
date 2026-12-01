@@ -1,0 +1,9 @@
+import {Pool} from 'pg';
+import {randomBytes,createCipheriv} from 'node:crypto';
+const p=new Pool({connectionString:process.env.DATABASE_URL,max:1});
+try{const existing=await p.query("SELECT id FROM integrations WHERE id='postgres'");if(existing.rows.length){console.log('Preserved existing monitoring configuration.')}else{
+ const role=await p.query("SELECT 1 FROM pg_roles WHERE rolname='homelab_monitor'");if(role.rows.length)throw Error('Monitoring role exists without configuration. Configure its password through Settings.');
+ const password=randomBytes(32).toString('hex'),url=new URL(process.env.DATABASE_URL),key=Buffer.from(process.env.INTEGRATION_ENCRYPTION_KEY||'','hex');if(key.length!==32)throw Error('Configure the integration encryption key first.');
+ const iv=randomBytes(12),cipher=createCipheriv('aes-256-gcm',key,iv),data=Buffer.concat([cipher.update(password,'utf8'),cipher.final()]),encrypted=[iv,cipher.getAuthTag(),data].map(v=>v.toString('base64')).join('.');
+ await p.query('BEGIN');try{await p.query(`CREATE ROLE homelab_monitor LOGIN PASSWORD '${password}' CONNECTION LIMIT 3`);await p.query('GRANT pg_monitor TO homelab_monitor');await p.query("ALTER ROLE homelab_monitor SET default_transaction_read_only=on");await p.query("ALTER ROLE homelab_monitor SET statement_timeout='5s'");const database=decodeURIComponent(url.pathname.slice(1));await p.query(`GRANT CONNECT ON DATABASE "${database.replaceAll('"','""')}" TO homelab_monitor`);await p.query("INSERT INTO integrations(id,url,token_id,secret) VALUES('postgres',$1,'homelab_monitor',$2)",[JSON.stringify({host:url.hostname,port:Number(url.port||5432),database,tls:false}),encrypted]);await p.query('COMMIT');console.log('Created dedicated read-only monitoring role and encrypted connection.')}catch(e){await p.query('ROLLBACK');throw e}
+ }}catch(e){console.error(e.message);process.exitCode=1}finally{await p.end()}
