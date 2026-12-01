@@ -15,6 +15,15 @@ def settings(**changes):
 
 
 class DeploymentTests(unittest.TestCase):
+    def test_uninstall_all_alias_confirms_full_removal(self):
+        from types import SimpleNamespace
+        with tempfile.TemporaryDirectory() as folder:
+            deployment=rs.Deployment(folder);deployment.values=settings()
+            fcntl=SimpleNamespace(LOCK_EX=1,LOCK_NB=2,flock=lambda *args:None)
+            with patch.dict(rs.sys.modules,{'fcntl':fcntl}),patch.object(rs,'dependencies'),patch.object(rs,'Deployment',return_value=deployment),patch.object(deployment,'require'),patch.object(deployment,'purge') as purge,contextlib.redirect_stdout(io.StringIO()):
+                self.assertEqual(rs.main(['--directory',folder,'uninstall','--all']),0)
+                purge.assert_called_once()
+
     def test_commands_cannot_consume_piped_installer_input(self):
         with patch.object(rs.subprocess,'run',return_value=subprocess.CompletedProcess([],0,b'',b'')) as command:
             rs.run(['docker','compose','pull'])

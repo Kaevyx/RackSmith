@@ -3,7 +3,7 @@
 With Docker installed:
 
 ```sh
-curl -fsSL https://raw.githubusercontent.com/Kaevyx/RackSmith/main/install.sh | sudo bash -s -- --simple
+curl -fsSL https://raw.githubusercontent.com/Kaevyx/RackSmith/main/install.sh | sudo bash
 ```
 
 `--simple` is the default: LAN access, detected host address and port 3000. No networking questions. The final terminal banner shows the URL and temporary password. `--advanced` asks for access mode, port and browser URL; it also works when piping the installer. Explicit `--mode`, `--url`, `--port`, `--bind` and `--timezone` options remain available. If address detection is ambiguous, supply `--url` or use advanced mode. Existing installations retain their configuration.
@@ -11,8 +11,28 @@ curl -fsSL https://raw.githubusercontent.com/Kaevyx/RackSmith/main/install.sh | 
 Full removal, including all RackSmith data and backups, without an archive:
 
 ```sh
-sudo racksmith uninstall --purge --confirm
+cd ~ && sudo racksmith uninstall --all
 ```
+
+Advanced installation:
+
+```sh
+curl -fsSL https://raw.githubusercontent.com/Kaevyx/RackSmith/main/install.sh | sudo bash -s -- --advanced
+```
+
+Remove containers while retaining data, settings and backups:
+
+```sh
+sudo racksmith uninstall --confirm
+```
+
+Full removal if the management command is missing or outdated:
+
+```sh
+cd ~ && curl -fsSL https://raw.githubusercontent.com/Kaevyx/RackSmith/main/uninstall.sh | sudo bash -s -- --all
+```
+
+`--all` confirms permanent deletion and does not create an archive. The original `uninstall --purge --confirm` also remains supported. See `sudo racksmith --help` for every management option. Both install modes show the URL and temporary password after a fresh interactive installation.
 
 # Install RackSmith on a Linux server
 
@@ -59,7 +79,7 @@ In advanced mode, choose **local**, **lan** or **proxy** when prompted:
 
 The installer generates strong credentials, writes `/opt/racksmith/.env.docker` with mode `600`, validates it, checks the host port, pulls the pinned image and waits for database/app readiness. PostgreSQL has **no published host port**. All application integrations start empty.
 
-The default application image is the published stable `1.0.12` release. Use `--image ghcr.io/kaevyx/racksmith:VERSION` for another published release, or `--image ghcr.io/kaevyx/racksmith@sha256:DIGEST` for an immutable image. See [image selection](DOCKER.md#image-selection-and-updates).
+The default application image is the published stable `1.0.13` release. Use `--image ghcr.io/kaevyx/racksmith:VERSION` for another published release, or `--image ghcr.io/kaevyx/racksmith@sha256:DIGEST` for an immutable image. See [image selection](DOCKER.md#image-selection-and-updates).
 
 Rerunning installation preserves the original URL, image, credentials and volumes. A failed startup retains configuration so it can be resumed. If containers/volumes already exist without their original environment file, installation refuses to invent replacement passwords. Restore the original file first.
 
@@ -126,7 +146,7 @@ For existing Docker installations, run the updated installer once with the origi
 cd ~
 curl -fsSL https://raw.githubusercontent.com/Kaevyx/RackSmith/main/install.sh -o racksmith-install.sh &&
 sudo bash racksmith-install.sh --advanced
-sudo racksmith update --image ghcr.io/kaevyx/racksmith:1.0.12
+sudo racksmith update --image ghcr.io/kaevyx/racksmith:1.0.13
 ```
 
 Future stable updates can then be installed from Settings → Updates. For custom directories/projects use the same installer flags as before. `sudo racksmith enable-management` can re-enable the socket/service after restoring an installation. The manager remembers the most recent job and reports an interrupted job as failed on restart; run `racksmith doctor` before retrying.
@@ -201,7 +221,7 @@ On a fresh interactive Docker installation, the installer prints the browser URL
 
 ## Full Uninstall Without an Archive
 
-`sudo racksmith uninstall --purge --confirm` permanently removes this RackSmith Compose project, its database/app-data volumes, configuration and backups. It creates no backup or archive. The installed manager and CLI are removed when their installation metadata matches this project. Volume ownership is checked before removal. Ordinary `uninstall --confirm` still retains data.
+`cd ~ && sudo racksmith uninstall --all` permanently removes this RackSmith Compose project, its database/app-data volumes, configuration and backups. It creates no backup or archive. The installed manager and CLI are removed when their installation metadata matches this project. Volume ownership is checked before removal. Ordinary `uninstall --confirm` still retains data.
 
 For older CLI installations, use the current standalone uninstaller:
 

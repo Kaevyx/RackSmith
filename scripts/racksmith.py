@@ -21,7 +21,7 @@ import time
 from urllib.parse import urlsplit
 from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 
-DEFAULT_IMAGE = 'ghcr.io/kaevyx/racksmith:1.0.12'
+DEFAULT_IMAGE = 'ghcr.io/kaevyx/racksmith:1.0.13'
 INSTALLATION_METADATA=Path('/usr/local/lib/racksmith/installation.json')
 MANAGER_UNIT=Path('/etc/systemd/system/racksmith-manager.service')
 CLI_WRAPPER=Path('/usr/local/bin/racksmith')
@@ -580,6 +580,7 @@ def main(argv=None):
     restore.add_argument('--confirm', action='store_true')
     uninstall = commands.add_parser('uninstall')
     uninstall.add_argument('--confirm', action='store_true')
+    uninstall.add_argument('--all', action='store_true', help='Confirm permanent removal of all RackSmith containers, data, settings and backups; no archive.')
     uninstall.add_argument('--purge', action='store_true', help='Permanently delete RackSmith data, configuration and backups; no archive.')
     args = parser.parse_args(argv)
     deployment = None
@@ -628,9 +629,9 @@ def main(argv=None):
                 elif args.command in ('password-reset', 'db-password-rotate'):
                     deployment.rotate(args.command == 'db-password-rotate')
                 elif args.command == 'uninstall':
-                    if not args.confirm:
+                    if not (args.confirm or args.all):
                         raise DeploymentError('Use uninstall --confirm to retain data, or uninstall --purge --confirm to permanently delete this installation and its data.')
-                    if args.purge:
+                    if args.purge or args.all:
                         deployment.purge()
                     else:
                         deployment.dc('down')
@@ -640,7 +641,7 @@ def main(argv=None):
         return 0
     except (DeploymentError, OSError, ValueError, KeyError, tarfile.TarError, KeyboardInterrupt) as error:
         # OS errors may include paths but no configuration contents. Never dump tracebacks or subprocess output.
-        message = str(error) if isinstance(error, DeploymentError) else ('Full uninstall stopped before completion. Some resources may already be removed; inspect the remaining installation before retrying.' if args.command=='uninstall' and args.purge else 'Operation interrupted or a file/backup could not be read. Configuration and volumes were retained; use doctor before retrying.')
+        message = str(error) if isinstance(error, DeploymentError) else ('Full uninstall stopped before completion. Some resources may already be removed; inspect the remaining installation before retrying.' if args.command=='uninstall' and (args.purge or args.all) else 'Operation interrupted or a file/backup could not be read. Configuration and volumes were retained; use doctor before retrying.')
         print('RackSmith: ' + message, file=sys.stderr)
         return 1
 

@@ -11,6 +11,7 @@ A self-hosted dashboard for the servers and services in your homelab. Built with
 - PostgreSQL connection/query metrics with a background collector.
 - Scheduled DNS, TCP, HTTPS certificate and endpoint checks without keeping a browser open.
 - Confirmed incidents, failure thresholds, maintenance windows and certificate expiry alerts.
+- Searchable incident history with status filters, duration/date sorting and filtered CSV reports.
 - Dark mode, UK date/time formatting, password-protected Docker access and encrypted stored credentials.
 - Log Out, persistent administrator password changes, and stable release checks/installation through the Linux host manager.
 - Update progress, completion screens with release notes, and automatic update notifications every minute while the dashboard is open.
@@ -20,18 +21,38 @@ A self-hosted dashboard for the servers and services in your homelab. Built with
 On a Linux server with Docker installed, use the simple installer:
 
 ```sh
-curl -fsSL https://raw.githubusercontent.com/Kaevyx/RackSmith/main/install.sh | sudo bash -s -- --simple
+curl -fsSL https://raw.githubusercontent.com/Kaevyx/RackSmith/main/install.sh | sudo bash
 ```
 
 Simple mode detects your LAN address and uses port 3000, with no networking questions. The final completion banner displays your browser URL and temporary administrator password directly in the terminal. First sign-in guides you through choosing your own password. Existing configuration and data are preserved on reruns. Credentials are omitted from redirected installer output.
 
-For local-only access, a reverse proxy or a custom port, use `--advanced` instead of `--simple`. You can also download and review the script before running it. Keep LAN access on a trusted network; use HTTPS or a VPN for remote access.
+For local-only access, a reverse proxy or a custom port, use advanced mode:
+
+```sh
+curl -fsSL https://raw.githubusercontent.com/Kaevyx/RackSmith/main/install.sh | sudo bash -s -- --advanced
+```
+
+You can also explicitly request simple mode with `sudo bash -s -- --simple`. You can also download and review the script before running it. Keep LAN access on a trusted network; use HTTPS or a VPN for remote access.
 
 To completely uninstall RackSmith, including its database, settings and backups (no archive):
 
 ```sh
-sudo racksmith uninstall --purge --confirm
+cd ~ && sudo racksmith uninstall --all
 ```
+
+To remove only containers and keep your database, settings and backups:
+
+```sh
+sudo racksmith uninstall --confirm
+```
+
+If the installed management command is unavailable or outdated, use the standalone full uninstaller:
+
+```sh
+cd ~ && curl -fsSL https://raw.githubusercontent.com/Kaevyx/RackSmith/main/uninstall.sh | sudo bash -s -- --all
+```
+
+Use `sudo racksmith --help` for all management commands. The longer `uninstall --purge --confirm` remains supported.
 
 Use `sudo racksmith status`, `sudo racksmith doctor` and `sudo racksmith backup` to manage the stack. Updates require an explicit image choice and take a safety backup. See the [beginner installation guide](docs/INSTALL.md) for prerequisites, LAN/proxy access, updates, password rotation and restore.
 
