@@ -12,6 +12,7 @@ A self-hosted dashboard for the servers and services in your homelab. Built with
 - Scheduled DNS, TCP, HTTPS certificate and endpoint checks without keeping a browser open.
 - Confirmed incidents, failure thresholds, maintenance windows and certificate expiry alerts.
 - Dark mode, UK date/time formatting, password-protected Docker access and encrypted stored credentials.
+- Log Out, persistent administrator password changes, and stable release checks/installation through the Linux host manager.
 
 ## Run with Docker
 

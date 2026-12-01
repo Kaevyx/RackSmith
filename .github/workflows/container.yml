@@ -34,6 +34,7 @@ jobs:
       - name: Validate deployment management
         run: |
           python3 -m unittest discover -s scripts -p test_deployment.py
+          python3 -m unittest discover -s scripts -p test_manager.py
           bash -n install.sh
           shellcheck install.sh
       - name: Validate native LXC installer
@@ -87,3 +88,25 @@ jobs:
           cache-to: type=gha,mode=max
           provenance: true
           sbom: true
+  release:
+    needs: image
+    if: startsWith(github.ref, 'refs/tags/v')
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/github-script@v9
+        with:
+          script: |
+            const tag = context.ref.replace('refs/tags/', '');
+            if (!/^v\d+\.\d+\.\d+$/.test(tag)) throw new Error('Stable version tag required');
+            try {
+              await github.rest.repos.getReleaseByTag({...context.repo, tag});
+            } catch (error) {
+              if (error.status !== 404) throw error;
+              await github.rest.repos.createRelease({
+                ...context.repo, tag_name: tag, name: `RackSmith ${tag}`,
+                generate_release_notes: true, draft: false, prerelease: false,
+                body: 'Docker images are available for amd64 and arm64. See docs/INSTALL.md for setup and upgrades. Existing installations need the updated Linux installer to enable the local host manager for in-app password changes and updates.'
+              });
+            }

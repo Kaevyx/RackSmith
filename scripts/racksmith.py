@@ -17,10 +17,11 @@ import sys
 import tarfile
 import io
 import tempfile
+import time
 from urllib.parse import urlsplit
 from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 
-DEFAULT_IMAGE = 'ghcr.io/kaevyx/racksmith:1.0.3'
+DEFAULT_IMAGE = 'ghcr.io/kaevyx/racksmith:1.0.4'
 KEYS = {'APP_IMAGE', 'POSTGRES_PASSWORD', 'APP_PASSWORD', 'PUBLIC_URL', 'BIND_ADDRESS', 'APP_PORT', 'TZ'}
 
 
@@ -191,7 +192,9 @@ class Deployment:
 
     def dc(self, *args, **kwargs):
         clean_env = {k: v for k, v in os.environ.items() if k not in KEYS}
-        return run(['docker', 'compose', '--project-name', self.project, '--project-directory', str(self.root), '--env-file', str(self.env), '-f', str(self.compose), *args], env=clean_env, **kwargs)
+        overlay = self.root / 'compose.management.yaml'
+        files = ['-f', str(self.compose)] + (['-f', str(overlay)] if overlay.exists() else [])
+        return run(['docker', 'compose', '--project-name', self.project, '--project-directory', str(self.root), '--env-file', str(self.env), *files, *args], env=clean_env, **kwargs)
 
     def require(self):
         if self.values is None or not self.compose.is_file():
@@ -246,9 +249,57 @@ class Deployment:
         self.dc('pull')
         self.healthy()
 
-    def template(self):
-        template = Path(__file__).resolve().with_name('compose.docker.yaml')
-        return template if template.exists() else Path(__file__).resolve().parent.parent / 'compose.docker.yaml'
+    def template(self, name='compose.docker.yaml'):
+        template = Path(__file__).resolve().with_name(name)
+        return template if template.exists() else Path(__file__).resolve().parent.parent / name
+
+    def enable_management(self):
+        if os.geteuid()!=0 or not shutil.which('systemctl'):
+            raise DeploymentError('In-app deployment controls require the Linux systemd installer run as root. The dashboard remains available without them.')
+        overlay=self.root/'compose.management.yaml'
+        atomic_write(overlay,self.template('compose.management.yaml').read_bytes())
+        directory=self.root/'management'
+        directory.mkdir(exist_ok=True,mode=0o750)
+        os.chmod(directory,0o750)
+        os.chown(directory,0,1001)
+        unit='''[Unit]
+Description=RackSmith Host Deployment Manager
+After=docker.service network-online.target
+Requires=docker.service
+
+[Service]
+Type=simple
+ExecStart=/usr/bin/python3 /usr/local/lib/racksmith/manager.py
+Restart=always
+RestartSec=3
+TimeoutStopSec=300
+UMask=0077
+NoNewPrivileges=true
+PrivateTmp=true
+
+[Install]
+WantedBy=multi-user.target
+'''
+        atomic_write(Path('/etc/systemd/system/racksmith-manager.service'),unit.encode())
+        run(['systemctl','daemon-reload'])
+        run(['systemctl','enable','--now','racksmith-manager'])
+        run(['systemctl','restart','racksmith-manager'])
+        ready=False
+        for _ in range(30):
+            try:
+                token=(directory/'token').read_text().strip()
+                with socket.socket(socket.AF_UNIX,socket.SOCK_STREAM) as client:
+                    client.settimeout(2)
+                    client.connect(str(directory/'manager.sock'))
+                    client.sendall(f'GET /status HTTP/1.0\r\nAuthorization: Bearer {token}\r\n\r\n'.encode())
+                    ready=b' 200 ' in client.recv(128).split(b'\r\n')[0]
+                if ready:break
+            except OSError:
+                pass
+            time.sleep(1)
+        if not ready:raise DeploymentError('Host manager did not become ready. Check systemctl status racksmith-manager. Application data and configuration were preserved.')
+        self.healthy()
+        print('In-app password changes and stable updates enabled through the local host manager. Docker socket is not mounted in the app.')
 
     def backup(self):
         self.require()
@@ -311,10 +362,11 @@ class Deployment:
         self.healthy()
         print('Database and matching keys restored. Current LAN/URL settings retained; use the backup administrator password.')
 
-    def rotate(self, database=False):
+    def rotate(self, database=False, password=None):
         self.require()
         old = dict(self.values)
-        value = secrets.token_hex(24)
+        value = password if password is not None and not database else secrets.token_hex(24)
+        validate(dict(self.values, **{'POSTGRES_PASSWORD' if database else 'APP_PASSWORD': value}))
         if database:
             self.backup()
         self.dc('stop', 'app')
@@ -419,7 +471,7 @@ def main(argv=None):
     for flag in ('mode', 'url', 'bind', 'port', 'timezone', 'image'):
         install.add_argument('--' + flag)
     install.add_argument('--install-compose', action='store_true')
-    for name in ('status', 'doctor', 'logs', 'restart', 'backup', 'password-reset', 'db-password-rotate'):
+    for name in ('status', 'doctor', 'logs', 'restart', 'backup', 'password-reset', 'db-password-rotate', 'enable-management'):
         commands.add_parser(name)
     update = commands.add_parser('update')
     update.add_argument('--image', required=True, help='Explicit version tag or immutable digest.')
@@ -467,6 +519,8 @@ def main(argv=None):
                     deployment.healthy()
                 elif args.command == 'configure':
                     deployment.configure(args)
+                elif args.command == 'enable-management':
+                    deployment.enable_management()
                 elif args.command == 'backup':
                     deployment.backup()
                 elif args.command == 'restore':

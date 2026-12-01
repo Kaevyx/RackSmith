@@ -1,0 +1,5 @@
+# Added by the guided installer; no Docker socket or host environment is mounted in the app.
+services:
+  app:
+    volumes:
+      - ./management:/run/racksmith-management:ro

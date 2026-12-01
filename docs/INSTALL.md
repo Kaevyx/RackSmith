@@ -55,7 +55,7 @@ sudo bash install-racksmith.sh --directory /opt/racksmith --mode lan --port 8080
 
 The installer generates strong credentials, writes `/opt/racksmith/.env.docker` with mode `600`, validates it, checks the host port, pulls the pinned image and waits for database/app readiness. PostgreSQL has **no published host port**. All application integrations start empty.
 
-The default application image is the published stable `1.0.3` release. Use `--image ghcr.io/kaevyx/racksmith:VERSION` for another published release, or `--image ghcr.io/kaevyx/racksmith@sha256:DIGEST` for an immutable image. See [image selection](DOCKER.md#image-selection-and-updates).
+The default application image is the published stable `1.0.4` release. Use `--image ghcr.io/kaevyx/racksmith:VERSION` for another published release, or `--image ghcr.io/kaevyx/racksmith@sha256:DIGEST` for an immutable image. See [image selection](DOCKER.md#image-selection-and-updates).
 
 Rerunning installation preserves the original URL, image, credentials and volumes. A failed startup retains configuration so it can be resumed. If containers/volumes already exist without their original environment file, installation refuses to invent replacement passwords. Restore the original file first.
 
@@ -102,6 +102,26 @@ sudo racksmith restore /opt/racksmith/backups/YOUR-BACKUP --confirm
 This replaces the managed database and app data after taking a safety backup. It validates archive paths and matching keys first. It retains the destination database password and network settings, restores the backup's administrator password and application image, and waits for health checks. This also supports migration: install an empty destination, securely copy the full backup directory there, then restore. Never restore a database without its matching encryption key.
 
 An update takes a safety backup before pulling the explicit image. If startup fails it restores the previous image selection and attempts to restart it. Database migrations are not automatically reversed; if the old image cannot use the new schema, restore the matching pre-update backup. A failed restore leaves the app stopped; use its safety backup to recover before allowing writes.
+
+## In-app account and update controls
+
+Settings → **Account & Security** changes the dashboard password and offers Log Out. The header also has Log Out. Changing the password verifies the current password, updates APP_PASSWORD atomically in the host's `.env.docker`, recreates the app and invalidates existing sessions. It does not change PostgreSQL or integration credentials.
+
+Settings → **Updates** checks GitHub's official stable releases, shows release notes and offers **Back Up & Install** for a newer version. Installation requires the current administrator password. The host job continues while the dashboard restarts, takes a full safety backup and verifies health before reporting success. Downgrades, arbitrary image sources and arbitrary host commands are not exposed through the app. CLI recovery remains available if a migration requires restoring a backup.
+
+The updated Linux installer enables `racksmith-manager.service` on a systemd Docker host. The app connects to its authenticated Unix socket through a read-only `management` bind mount and a small `compose.management.yaml` override. **The Docker socket and host environment file are never mounted in the app.** The root host service is a privileged component with two fixed operations (password change and stable update); protect its files and capability token. The app runs as UID 1001, which must be trusted on this host. No TCP port is opened for the manager, and secrets are omitted from job status and logs.
+
+For existing Docker installations, run the updated installer once with the original directory/project. It preserves the existing selected image. Upgrade older images once from the host to load these UI features:
+
+```bash
+curl -fsSL https://raw.githubusercontent.com/Kaevyx/RackSmith/main/install.sh -o install-racksmith.sh
+sudo bash install-racksmith.sh
+sudo racksmith update --image ghcr.io/kaevyx/racksmith:1.0.4
+```
+
+Future stable updates can then be installed from Settings → Updates. For custom directories/projects use the same installer flags as before. `sudo racksmith enable-management` can re-enable the socket/service after restoring an installation. The manager remembers the most recent job and reports an interrupted job as failed on restart; run `racksmith doctor` before retrying.
+
+Manual Docker setups without the manager, native LXC installs and local development can check release availability but need their host deployment tools for installation/password persistence. Authentication-disabled development does not expose host operations. To disable managed UI controls on Docker, stop/disable `racksmith-manager`, remove the `compose.management.yaml` override and recreate the app with its base Compose file.
 
 ## Uninstall without losing data
 
