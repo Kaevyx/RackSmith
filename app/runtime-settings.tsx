@@ -6,7 +6,14 @@ import {UK_DATE_TIME} from '@/lib/date-format';
 import type {ContainerRuntime,ManagementStatus} from '@/lib/host-manager';
 type Runtime={version:string;mode:string;uptimeSeconds:number;nodeVersion:string;startedAt:string;processMemoryBytes:number;heapUsedBytes:number;heapTotalBytes:number;cpuPercent:number|null;containerMemoryBytes:number|null;containerMemoryLimitBytes:number|null;checkedAt:string;databaseHealthy:boolean;management:ManagementStatus;container:ContainerRuntime|null};
 function bytes(value:number|null){return value===null?'Unavailable':value>=1024**3?`${(value/1024**3).toFixed(2)} GB`:`${(value/1024**2).toFixed(1)} MB`}
-function uptime(seconds:number){const minutes=Math.floor(seconds/60);return seconds<60?`${Math.floor(seconds)}s`:minutes<60?`${minutes}m`:minutes<1440?`${Math.floor(minutes/60)}h ${minutes%60}m`:`${Math.floor(minutes/1440)}d ${Math.floor(minutes%1440/60)}h`}
+function uptime(seconds:number){
+ const unit=(value:number,label:string)=>`${value} ${label}${value===1?'':'s'}`;
+ const minutes=Math.floor(seconds/60);
+ if(seconds<60)return unit(Math.floor(seconds),'Second');
+ if(minutes<60)return unit(minutes,'Minute');
+ if(minutes<1440)return `${unit(Math.floor(minutes/60),'Hour')} ${unit(minutes%60,'Minute')}`;
+ return `${unit(Math.floor(minutes/1440),'Day')} ${unit(Math.floor(minutes%1440/60),'Hour')}`;
+}
 function date(value:string|null){return value&&Number.isFinite(Date.parse(value))?new Date(value).toLocaleString('en-GB',UK_DATE_TIME):'Unavailable'}
 function RestartConfirm({onCancel,onAccepted}:{onCancel:()=>void;onAccepted:(id:string)=>void}){
  const dialog=useRef<HTMLDialogElement>(null),[busy,setBusy]=useState(false),[error,setError]=useState('');
