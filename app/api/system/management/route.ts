@@ -18,7 +18,7 @@ export async function POST(request:Request){
  const body=await request.text();if(body.length>4096)return Response.json({error:'Request too large.'},{status:413});
  let data;try{data=JSON.parse(body)}catch{return Response.json({error:'Invalid request.'},{status:400})}
  if(!['password','update'].includes(data?.action)||typeof data.currentPassword!=='string'||data.currentPassword.length>1024)return Response.json({error:'Enter your current password.'},{status:400});
- if(data.action==='password'&&(typeof data.newPassword!=='string'||!passwordAssessment(data.newPassword).valid))return Response.json({error:'Use 16–128 characters: letters, digits or _ ! @ % . + : / = - . Spaces, quotes and dollar signs are not supported in the deployment environment.'},{status:400});
+ if(data.action==='password'&&(typeof data.newPassword!=='string'||!passwordAssessment(data.newPassword).valid))return Response.json({error:'Choose a Good or Strong password using 16–128 supported characters. Repeated phrases, common passwords and predictable patterns are not allowed.'},{status:400});
  if(data.action==='update'&&(typeof data.version!=='string'||!/^\d+\.\d+\.\d+$/.test(data.version)))return Response.json({error:'Check for a stable release first.'},{status:400});
  if(Date.now()-windowStart>300000){attempts=0;windowStart=Date.now()}if(attempts>=10)return Response.json({error:'Too many verification attempts. Wait five minutes.'},{status:429,headers:{'Retry-After':'300'}});attempts++;
  if(!passwordMatches(data.currentPassword))return Response.json({error:'Current password is incorrect.'},{status:403});

@@ -1,5 +1,5 @@
 'use client';
-import {useCallback,useEffect,useRef,useState} from 'react';
+import {useCallback,useEffect,useMemo,useRef,useState} from 'react';
 import {Download,KeyRound,LogOut,RefreshCw,ShieldCheck,CheckCircle2} from 'lucide-react';
 import packageInfo from '../package.json';
 import type {ManagementJob,ManagementStatus} from '@/lib/host-manager';
@@ -20,7 +20,7 @@ export default function AccountUpdates({section,onAccount,onSetupPasswordChanged
  const setupCallback=useRef(onSetupPasswordChanged);setupCallback.current=onSetupPasswordChanged;
  const [currentPasswordValue,setCurrentPasswordValue]=useState('');
  const [newPasswordValue,setNewPasswordValue]=useState(''),[confirmationValue,setConfirmationValue]=useState('');
- const policy=passwordAssessment(newPasswordValue);
+ const policy=useMemo(()=>passwordAssessment(newPasswordValue),[newPasswordValue]);
  const notesTarget=useRef<string|undefined>(undefined);
  const checkInFlight=useRef(false),cooldownUntil=useRef(0);
  const [cooldown,setCooldown]=useState(0);

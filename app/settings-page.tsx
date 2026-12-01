@@ -12,7 +12,8 @@ import PostgresSettings from './postgres-settings';
 import TruenasSettings from './truenas-settings';
 import TechnitiumSettings from './technitium-settings';
 import BackupPanel from './backup-panel';
-import AccountUpdates from './account-updates';
+import dynamic from 'next/dynamic';
+const AccountUpdates=dynamic(()=>import('./account-updates'),{loading:()=> <p role="status">Loading Account & Update Settings…</p>});
 type Connection={id:string;type:string;name:string;description:string;entryId:string|null;configured:boolean};
 export default function SettingsPage({items,workspace,onWorkspace,connected,onReload,target,onTarget,onAdd,onOverview,onEdit,section,onSection}:{items:Entry[];workspace:Workspace;onWorkspace:(v:Workspace)=>void;connected:boolean;onReload:()=>Promise<void>;target:string|null;onTarget:(id:string|null)=>void;onAdd:(type:string)=>void;onOverview:(id:string)=>void;onEdit:(entry:Entry)=>void;section:string;onSection:(tab:string)=>void}){
  const tab=section,setTab=onSection;

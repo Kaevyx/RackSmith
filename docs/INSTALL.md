@@ -43,7 +43,7 @@ Choose **local**, **lan** or **proxy** when prompted:
 
 The installer generates strong credentials, writes `/opt/racksmith/.env.docker` with mode `600`, validates it, checks the host port, pulls the pinned image and waits for database/app readiness. PostgreSQL has **no published host port**. All application integrations start empty.
 
-The default application image is the published stable `1.0.11` release. Use `--image ghcr.io/kaevyx/racksmith:VERSION` for another published release, or `--image ghcr.io/kaevyx/racksmith@sha256:DIGEST` for an immutable image. See [image selection](DOCKER.md#image-selection-and-updates).
+The default application image is the published stable `1.0.12` release. Use `--image ghcr.io/kaevyx/racksmith:VERSION` for another published release, or `--image ghcr.io/kaevyx/racksmith@sha256:DIGEST` for an immutable image. See [image selection](DOCKER.md#image-selection-and-updates).
 
 Rerunning installation preserves the original URL, image, credentials and volumes. A failed startup retains configuration so it can be resumed. If containers/volumes already exist without their original environment file, installation refuses to invent replacement passwords. Restore the original file first.
 
@@ -110,7 +110,7 @@ For existing Docker installations, run the updated installer once with the origi
 cd ~
 curl -fsSL https://raw.githubusercontent.com/Kaevyx/RackSmith/main/install.sh -o racksmith-install.sh &&
 sudo bash racksmith-install.sh
-sudo racksmith update --image ghcr.io/kaevyx/racksmith:1.0.11
+sudo racksmith update --image ghcr.io/kaevyx/racksmith:1.0.12
 ```
 
 Future stable updates can then be installed from Settings → Updates. For custom directories/projects use the same installer flags as before. `sudo racksmith enable-management` can re-enable the socket/service after restoring an installation. The manager remembers the most recent job and reports an interrupted job as failed on restart; run `racksmith doctor` before retrying.
@@ -178,3 +178,5 @@ The top-right profile menu provides Edit Profile, Account & Security and Log Out
 During the first setup password change, only the initiating browser receives a renewed session. Other temporary-password sessions expire. After setup, Account & Security shows an explicit logout notice and a **Save Password & Log Out** button; password changes expire all sessions, including the initiating browser.
 
 Password fields include a strength estimate, requirements checklist and confirmation feedback. New passwords must use 16–128 supported characters and avoid obvious common or repeated choices. The same policy is enforced by the server. A strong indicator is guidance, not a guarantee of password security.
+
+Password validation uses local common-password/English dictionaries and pattern analysis, with explicit rejection of repeated blocks and predictable affixes. New passwords must be rated Good or Strong. No passwords are sent to external scoring or breach-check services. These rules apply to newly chosen passwords; an update does not invalidate existing administrator credentials.

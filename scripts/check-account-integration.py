@@ -58,6 +58,10 @@ try:
     assert api('/api/system/management',cookie=cookie)['body']['available'] is True
     denied=api('/api/system/management',{'action':'password','currentPassword':'incorrect','newPassword':'New-fixture-password-12345'},cookie)
     assert denied['status']==403
+    for weak in ['password1234password1234','Password@1234567890123456','qwertyuiopasdfghjkl']:
+        rejected=api('/api/system/management',{'action':'password','currentPassword':values['APP_PASSWORD'],'newPassword':weak,'confirmPassword':weak,'setupPassword':True},cookie)
+        assert rejected['status']==400
+    assert rs.read_config(deployment.env)['APP_PASSWORD']==values['APP_PASSWORD']
     new='New-fixture-password-12345'
     accepted=api('/api/system/management',{'action':'password','currentPassword':values['APP_PASSWORD'],'newPassword':new,'confirmPassword':new,'setupPassword':True},cookie)
     assert accepted['status']==202

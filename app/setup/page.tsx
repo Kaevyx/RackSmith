@@ -1,7 +1,8 @@
 'use client';
 import {useEffect,useState} from 'react';
 import {ArrowLeft,ArrowRight,CheckCircle2,Server,ShieldCheck,Download,UserRound,Plus} from 'lucide-react';
-import AccountUpdates from '../account-updates';
+import dynamic from 'next/dynamic';
+const AccountUpdates=dynamic(()=>import('../account-updates'),{loading:()=> <p role="status">Loading Account & Update Settings…</p>});
 import WorkspaceSettings,{defaultWorkspace,type Workspace} from '../workspace-settings';
 const steps=[{id:'updates',label:'Check for Updates',icon:Download},{id:'password',label:'Secure Your Account',icon:ShieldCheck},{id:'workspace',label:'Make It Yours',icon:UserRound},{id:'services',label:'Connect Your Lab',icon:Server}];
 export default function Setup(){
