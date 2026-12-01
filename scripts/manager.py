@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Host-only deployment manager. Authenticated Unix socket; two fixed operations, no shell API."""
+"""Host-only deployment manager. Authenticated Unix socket; fixed operations, no shell API."""
 import contextlib
 import datetime
 import fcntl
@@ -45,6 +45,8 @@ class Manager:
         os.chown(self.token_file,1001,1001)
         os.chmod(self.token_file,0o400)
         self.lock = threading.Lock()
+        self.runtime_cache = None
+        self.runtime_lock = threading.Lock()
         self.job = None
         self.thread = None
         self.attempts, self.window = 0, time.monotonic()
@@ -59,7 +61,26 @@ class Manager:
         rs.atomic_write(self.status_file,json.dumps(self.job).encode())
 
     def status(self):
-        return {'available':True,'protocol':2,'job':self.job}
+        return {'available':True,'protocol':3,'capabilities':['runtime','restart'],'job':self.job}
+
+    def runtime(self):
+        with self.runtime_lock:
+            if self.runtime_cache and time.monotonic()-self.runtime_cache[0]<10:
+                return self.runtime_cache[1]
+            deployment=rs.Deployment(self.root,self.project)
+            identifier=deployment.dc('ps','-a','-q','app',timeout=15).stdout.decode().strip()
+            if not re.fullmatch(r'[a-f0-9]{12,64}',identifier):
+                raise rs.DeploymentError('RackSmith application container was not found.')
+            inspected=json.loads(rs.run(['docker','inspect',identifier],timeout=15).stdout)[0]
+            state=inspected.get('State') or {}
+            # Explicit allowlist: Docker inspection also contains private environment values.
+            result={'name':inspected.get('Name','').lstrip('/'),'status':state.get('Status'),
+                    'health':(state.get('Health') or {}).get('Status'),
+                    'startedAt':state.get('StartedAt'),'restartCount':inspected.get('RestartCount'),
+                    'restartPolicy':(inspected.get('HostConfig',{}).get('RestartPolicy') or {}).get('Name'),
+                    'checkedAt':datetime.datetime.now(datetime.timezone.utc).isoformat()}
+            self.runtime_cache=(time.monotonic(),result)
+            return result
 
     def report(self,stage,message,**details):
         if stage=='recovery':self.job['failedStage']=self.job.get('stage')
@@ -67,7 +88,7 @@ class Manager:
         self.save()
 
     def submit(self, data):
-        if not isinstance(data,dict) or data.get('action') not in ('password','update'):
+        if not isinstance(data,dict) or data.get('action') not in ('password','update','restart'):
             raise rs.DeploymentError('Unsupported management action.')
         with self.lock:
             if self.job and self.job['status'] in ('queued','running'):
@@ -111,10 +132,16 @@ class Manager:
                 # Recheck after acquiring the same lock used by CLI operations.
                 if not hmac.compare_digest(data['currentPassword'].encode(),deployment.values['APP_PASSWORD'].encode()):
                     raise rs.DeploymentError('Password changed before this operation started. Sign in again.')
-                self.job.update(status='running',message='Saving password and restarting the app.' if data['action']=='password' else 'Checking release, backing up data and installing update. The app will briefly restart.')
+                self.job.update(status='running',message='Saving password and restarting the app.' if data['action']=='password' else 'Restarting the RackSmith application container.' if data['action']=='restart' else 'Checking release, backing up data and installing update. The app will briefly restart.')
                 self.save()
                 if data['action']=='password':
                     deployment.rotate(password=data['newPassword'])
+                elif data['action']=='restart':
+                    self.report('restarting','Restarting only the RackSmith application container.')
+                    deployment.dc('restart','app')
+                    self.report('health','Waiting for RackSmith to become healthy.')
+                    deployment.healthy()
+                    self.runtime_cache=None
                 else:
                     self.report('checking','Verifying the selected stable release.')
                     version=latest_release()
@@ -125,7 +152,7 @@ class Manager:
                     if not re.fullmatch(r'\d+\.\d+\.\d+',current) or tuple(map(int,version.split('.'))) <= tuple(map(int,current.split('.'))):
                         raise rs.DeploymentError('This installation is already at or ahead of the latest stable release.')
                     deployment.update('ghcr.io/kaevyx/racksmith:'+version)
-                self.job.update(status='completed',stage='complete',completedAt=datetime.datetime.now(datetime.timezone.utc).isoformat(),message='Password saved. Sign in with your new password.' if data['action']=='password' else 'Update installed and health checks passed.')
+                self.job.update(status='completed',stage='complete',completedAt=datetime.datetime.now(datetime.timezone.utc).isoformat(),message='Password saved. Sign in with your new password.' if data['action']=='password' else 'RackSmith restarted and health checks passed.' if data['action']=='restart' else 'Update installed and health checks passed.')
         except Exception:
             # No raw Docker output, exceptions, request body or passwords in logs/status.
             self.job.update(status='failed',message='Operation failed. Run racksmith doctor. The CLI retains recovery configuration and update backups; check the host before retrying.')
@@ -154,6 +181,10 @@ class Handler(http.server.BaseHTTPRequestHandler):
             self.reply(401,{'error':'Manager authentication failed.'});return
         if self.command=='GET' and self.path=='/status':
             self.reply(200,manager.status());return
+        if self.command=='GET' and self.path=='/runtime':
+            try:self.reply(200,{'container':manager.runtime()})
+            except Exception:self.reply(503,{'error':'Could not read RackSmith container information.'})
+            return
         if self.command!='POST' or self.path!='/jobs':
             self.reply(404,{'error':'Unknown operation.'});return
         try:

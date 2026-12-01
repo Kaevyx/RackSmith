@@ -79,7 +79,7 @@ In advanced mode, choose **local**, **lan** or **proxy** when prompted:
 
 The installer generates strong credentials, writes `/opt/racksmith/.env.docker` with mode `600`, validates it, checks the host port, pulls the pinned image and waits for database/app readiness. PostgreSQL has **no published host port**. All application integrations start empty.
 
-The default application image is the published stable `1.0.14` release. Use `--image ghcr.io/kaevyx/racksmith:VERSION` for another published release, or `--image ghcr.io/kaevyx/racksmith@sha256:DIGEST` for an immutable image. See [image selection](DOCKER.md#image-selection-and-updates).
+The default application image is the published stable `1.0.15` release. Use `--image ghcr.io/kaevyx/racksmith:VERSION` for another published release, or `--image ghcr.io/kaevyx/racksmith@sha256:DIGEST` for an immutable image. See [image selection](DOCKER.md#image-selection-and-updates).
 
 Rerunning installation preserves the original URL, image, credentials and volumes. A failed startup retains configuration so it can be resumed. If containers/volumes already exist without their original environment file, installation refuses to invent replacement passwords. Restore the original file first.
 
@@ -146,7 +146,7 @@ For existing Docker installations, run the updated installer once with the origi
 cd ~
 curl -fsSL https://raw.githubusercontent.com/Kaevyx/RackSmith/main/install.sh -o racksmith-install.sh &&
 sudo bash racksmith-install.sh --advanced
-sudo racksmith update --image ghcr.io/kaevyx/racksmith:1.0.14
+sudo racksmith update --image ghcr.io/kaevyx/racksmith:1.0.15
 ```
 
 Future stable updates can then be installed from Settings → Updates. For custom directories/projects use the same installer flags as before. `sudo racksmith enable-management` can re-enable the socket/service after restoring an installation. The manager remembers the most recent job and reports an interrupted job as failed on restart; run `racksmith doctor` before retrying.
@@ -230,3 +230,11 @@ curl -fsSL https://raw.githubusercontent.com/Kaevyx/RackSmith/main/uninstall.sh 
 ```
 
 Reinstall separately using the normal installer command.
+
+## RackSmith System & Container
+
+Settings → System & Container shows actual application uptime, CPU/memory, JavaScript heap, version and database health. On Docker it also reads container memory from cgroups where available. With the updated host manager it displays Docker state, health, start time, uptime, restart policy and automatic restart count. Refreshes are cached for 10 seconds; missing readings are labelled unavailable. CPU is the app process, with one core equal to 100%.
+
+**Restart RackSmith** requires confirmation and the current administrator password. It restarts only the application container, verifies health and reconnects while preserving your sign-in. PostgreSQL and your other servers/services are not restarted. Docker’s restart count is not a full manual restart history.
+
+After updating RackSmith, rerun the Linux installer once to upgrade the host manager and enable these controls. Existing settings/data are preserved. An older manager or manual/native installation shows application metrics and explains why Docker controls are unavailable. No Docker socket is mounted in the app.

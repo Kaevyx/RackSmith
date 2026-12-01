@@ -3,9 +3,9 @@ import http from 'node:http';
 import {cookies} from 'next/headers';
 import {authEnabled,sessionCookie,setupSessionCookie,validAdministratorSession} from './auth';
 export async function authenticatedAdmin(){const jar=await cookies();return authEnabled()&&validAdministratorSession(jar.get(sessionCookie)?.value,jar.get(setupSessionCookie)?.value)}
-export type ManagementJob={id:string;action:'password'|'update';status:'queued'|'running'|'completed'|'failed';message:string;startedAt:string;stage?:string;failedStage?:string;targetVersion?:string;downloadedBytes?:number;totalBytes?:number;downloadPercent?:number|null;completedAt?:string};
-export type ManagementStatus={available:boolean;protocol?:number;job?:ManagementJob|null;error?:string};
-export async function managerRequest(path:'/status'|'/jobs',body?:unknown):Promise<ManagementStatus&{job?:ManagementJob|null}>{
+export type ManagementJob={id:string;action:'password'|'update'|'restart';status:'queued'|'running'|'completed'|'failed';message:string;startedAt:string;stage?:string;failedStage?:string;targetVersion?:string;downloadedBytes?:number;totalBytes?:number;downloadPercent?:number|null;completedAt?:string};
+export type ManagementStatus={available:boolean;protocol?:number;capabilities?:string[];job?:ManagementJob|null;error?:string};
+export async function managerRequest(path:'/status'|'/jobs'|'/runtime',body?:unknown):Promise<ManagementStatus&{job?:ManagementJob|null;container?:ContainerRuntime}>{
  const directory=process.env.RACKSMITH_MANAGEMENT_DIR||'/run/racksmith-management';
  const token=(await readFile(`${directory}/token`,'utf8')).trim();
  if(!/^[a-f0-9]{64}$/.test(token))throw Error('Host management is unavailable.');
@@ -20,3 +20,5 @@ export async function managerRequest(path:'/status'|'/jobs',body?:unknown):Promi
   request.end(payload);
  });
 }
+
+export type ContainerRuntime={name:string;status:string|null;health:string|null;startedAt:string|null;restartCount:number|null;restartPolicy:string|null;checkedAt:string};

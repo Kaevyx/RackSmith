@@ -82,6 +82,27 @@ class ManagerTests(unittest.TestCase):
                     self.assertIn(b'404',request('/shell',host.token).split(b'\r\n')[0])
                 finally:server.shutdown();thread.join()
 
+    def test_runtime_is_cached_and_never_exposes_inspection_secrets(self):
+        from types import SimpleNamespace
+        with tempfile.TemporaryDirectory() as folder:
+            host=self.create(folder)
+            inspected={'Name':'/fixture-app','State':{'Status':'running','StartedAt':'2026-12-01T12:00:00Z','Health':{'Status':'healthy','Log':[{'Output':'private log'}]}},'Config':{'Env':['APP_PASSWORD=private-secret']},'HostConfig':{'RestartPolicy':{'Name':'unless-stopped'}},'RestartCount':3}
+            with patch.object(rs.Deployment,'dc',return_value=SimpleNamespace(stdout=b'a'*64)) as dc,patch.object(rs,'run',return_value=SimpleNamespace(stdout=json.dumps([inspected]).encode())) as command:
+                first=host.runtime();second=host.runtime()
+                self.assertEqual(first,second);dc.assert_called_once_with('ps','-a','-q','app',timeout=15)
+                command.assert_called_once();self.assertEqual(first['restartCount'],3)
+                self.assertNotIn('private',json.dumps(first));self.assertNotIn('Env',json.dumps(first))
+
+    def test_restart_targets_only_app_and_verifies_health(self):
+        with tempfile.TemporaryDirectory() as folder:
+            host=self.create(folder)
+            with patch.object(threading.Thread,'start'):
+                host.submit({'action':'restart','currentPassword':'b'*32})
+            with patch.object(rs.Deployment,'require'),patch.object(rs.Deployment,'dc') as dc,patch.object(rs.Deployment,'healthy') as health,patch.object(rs.Deployment,'update') as update,patch.object(rs.Deployment,'rotate') as rotate,patch.object(manager.time,'sleep'):
+                host.work({'action':'restart','currentPassword':'b'*32})
+                dc.assert_called_once_with('restart','app');health.assert_called_once();update.assert_not_called();rotate.assert_not_called()
+            self.assertEqual(host.job['status'],'completed');self.assertNotIn('b'*32,host.status_file.read_text())
+
     def test_interrupted_operation_is_marked_failed(self):
         with tempfile.TemporaryDirectory() as folder:
             host=self.create(folder)
@@ -95,7 +116,8 @@ class ManagerTests(unittest.TestCase):
             host.report('download','Downloading image layers.',downloadedBytes=20,totalBytes=100,downloadPercent=20)
             saved=json.loads(host.status_file.read_text())
             self.assertEqual(saved['stage'],'download');self.assertEqual(saved['downloadPercent'],20)
-            self.assertEqual(host.status()['protocol'],2)
+            self.assertEqual(host.status()['protocol'],3)
+            self.assertIn('restart',host.status()['capabilities'])
 
 
 if __name__=='__main__':unittest.main()

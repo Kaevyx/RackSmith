@@ -1,0 +1,14 @@
+import assert from 'node:assert/strict';
+import {createRuntimeCollector} from '../lib/runtime-metrics.mjs';
+let at=100000,user=200000;
+const runtime={uptime:()=>12.8,cpuUsage:()=>({user,system:100000}),memoryUsage:()=>({rss:1000,heapUsed:400,heapTotal:800}),version:'v24.fixture'};
+const files={'/sys/fs/cgroup/memory.current':'123456','/sys/fs/cgroup/memory.max':'1000000'};
+const collect=createRuntimeCollector({clock:()=>at,runtime,exists:()=>true,read:path=>{if(!(path in files))throw Error('missing');return files[path]}});
+const first=collect('1.0.15');assert.equal(first.cpuPercent,null);assert.equal(first.uptimeSeconds,12);assert.equal(first.processMemoryBytes,1000);assert.equal(first.containerMemoryBytes,123456);assert.equal(first.containerMemoryLimitBytes,1000000);assert.equal(first.mode,'docker');
+at+=10000;user+=2500000;const second=collect('1.0.15');assert.equal(second.cpuPercent,25);assert.equal(second.startedAt,first.startedAt);
+files['/sys/fs/cgroup/memory.max']='max';assert.equal(collect('1.0.15').containerMemoryLimitBytes,null);
+const v1=createRuntimeCollector({clock:()=>at,runtime,exists:()=>true,read:path=>{if(path.endsWith('memory.usage_in_bytes'))return '0';if(path.endsWith('memory.limit_in_bytes'))return '9223372036854771712';throw Error('missing')}})('1.0.15');assert.equal(v1.containerMemoryBytes,0);assert.equal(v1.containerMemoryLimitBytes,null);
+const native=createRuntimeCollector({clock:()=>at,runtime,exists:()=>false,read:()=>{throw Error('must not read cgroups')}})('1.0.15');assert.equal(native.mode,'native');assert.equal(native.containerMemoryBytes,null);
+const missing=createRuntimeCollector({clock:()=>at,runtime,exists:()=>true,read:()=>{throw Error('unavailable')}})('1.0.15');assert.equal(missing.containerMemoryBytes,null);assert.equal(missing.containerMemoryLimitBytes,null);
+assert.ok(!JSON.stringify(first).includes('APP_PASSWORD'));
+console.log('Runtime metrics: actual process readings, CPU deltas, uptime, cgroup v1/v2, unlimited/unavailable limits, native fallback and secret-free output passed.');

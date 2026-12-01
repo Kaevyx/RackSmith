@@ -11,6 +11,7 @@ A self-hosted dashboard for the servers and services in your homelab. Built with
 - PostgreSQL connection/query metrics with a background collector.
 - Scheduled DNS, TCP, HTTPS certificate and endpoint checks without keeping a browser open.
 - Confirmed incidents, failure thresholds, maintenance windows and certificate expiry alerts.
+- RackSmith application/container metrics and confirmed application-only restart through the Linux host manager.
 - Searchable incident history with status filters, duration/date sorting and filtered CSV reports.
 - Dark mode, UK date/time formatting, password-protected Docker access and encrypted stored credentials.
 - Log Out, persistent administrator password changes, and stable release checks/installation through the Linux host manager.

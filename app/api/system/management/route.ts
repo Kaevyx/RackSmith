@@ -17,7 +17,7 @@ export async function POST(request:Request){
  if(!await authenticatedAdmin())return Response.json({error:'Sign in to manage this installation.'},{status:401});
  const body=await request.text();if(body.length>4096)return Response.json({error:'Request too large.'},{status:413});
  let data;try{data=JSON.parse(body)}catch{return Response.json({error:'Invalid request.'},{status:400})}
- if(!['password','update'].includes(data?.action)||typeof data.currentPassword!=='string'||data.currentPassword.length>1024)return Response.json({error:'Enter your current password.'},{status:400});
+ if(!['password','update','restart'].includes(data?.action)||typeof data.currentPassword!=='string'||data.currentPassword.length>1024)return Response.json({error:'Enter your current password.'},{status:400});
  if(data.action==='password'&&(typeof data.newPassword!=='string'||!passwordAssessment(data.newPassword).valid))return Response.json({error:'Choose a Good or Strong password using 16–128 supported characters. Repeated phrases, common passwords and predictable patterns are not allowed.'},{status:400});
  if(data.action==='update'&&(typeof data.version!=='string'||!/^\d+\.\d+\.\d+$/.test(data.version)))return Response.json({error:'Check for a stable release first.'},{status:400});
  if(Date.now()-windowStart>300000){attempts=0;windowStart=Date.now()}if(attempts>=10)return Response.json({error:'Too many verification attempts. Wait five minutes.'},{status:429,headers:{'Retry-After':'300'}});attempts++;
