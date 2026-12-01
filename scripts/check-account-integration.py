@@ -12,6 +12,7 @@ import racksmith as rs
 root=Path('/channel')
 project='racksmith-account-'+secrets.token_hex(5)
 volume=os.environ['TEST_CHANNEL']
+future_version='999.0.'+str(secrets.randbelow(1000000000))
 assert volume.startswith('racksmith-account-') and volume.replace('-','').isalnum()
 deployment=rs.Deployment(root,project)
 values=dict(APP_IMAGE='ghcr.io/kaevyx/racksmith:sha-account-fixture',POSTGRES_PASSWORD=secrets.token_hex(24),APP_PASSWORD=secrets.token_hex(24),PUBLIC_URL='http://localhost:18377',BIND_ADDRESS='127.0.0.1',APP_PORT='18377',TZ='UTC')
@@ -61,17 +62,17 @@ try:
     cookie=login['cookies'][0].split(';')[0]
     # Simulate a future official release; only registry download is stubbed. The backup,
     # container recreation, app interruption, socket job and health checks are real.
-    manager.latest_release=lambda:'1.0.5'
+    manager.latest_release=lambda:future_version
     old_dc=rs.Deployment.dc
     def dc(self,*args,**kwargs):
         if args==('pull','app'):return None
         return old_dc(self,*args,**kwargs)
     rs.Deployment.dc=dc
-    rs.run(['docker','tag','racksmith:account-test','ghcr.io/kaevyx/racksmith:1.0.5'])
-    accepted=api('/api/system/management',{'action':'update','currentPassword':new,'version':'1.0.5'},cookie)
+    rs.run(['docker','tag','racksmith:account-test','ghcr.io/kaevyx/racksmith:'+future_version])
+    accepted=api('/api/system/management',{'action':'update','currentPassword':new,'version':future_version},cookie)
     assert accepted['status']==202
     wait()
-    assert rs.read_config(deployment.env)['APP_IMAGE']=='ghcr.io/kaevyx/racksmith:1.0.5'
+    assert rs.read_config(deployment.env)['APP_IMAGE']=='ghcr.io/kaevyx/racksmith:'+future_version
     assert list((root/'backups').glob('*/manifest.json'))
     assert api('/api/system/management',cookie=cookie)['body']['job']['status']=='completed'
     logout=api('/api/auth/logout',{},cookie)
@@ -81,4 +82,4 @@ finally:
     server.shutdown();server.server_close();thread.join()
     if host.thread and host.thread.is_alive():host.thread.join(240)
     deployment.dc('down','--volumes','--remove-orphans',check=False)
-    rs.run(['docker','image','rm','ghcr.io/kaevyx/racksmith:1.0.5','ghcr.io/kaevyx/racksmith:sha-account-fixture'],check=False)
+    rs.run(['docker','image','rm','ghcr.io/kaevyx/racksmith:'+future_version,'ghcr.io/kaevyx/racksmith:sha-account-fixture'],check=False)
