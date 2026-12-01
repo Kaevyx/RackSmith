@@ -57,7 +57,7 @@ try:
     assert release['status']==200 and release['body']['latest'] and isinstance(release['body']['notes'],str)
     assert api('/api/system/management',cookie=cookie)['body']['available'] is True
     denied=api('/api/system/management',{'action':'password','currentPassword':'incorrect','newPassword':'New-fixture-password-12345'},cookie)
-    assert denied['status']==409
+    assert denied['status']==403
     new='New-fixture-password-12345'
     accepted=api('/api/system/management',{'action':'password','currentPassword':values['APP_PASSWORD'],'newPassword':new},cookie)
     assert accepted['status']==202
@@ -67,6 +67,15 @@ try:
     assert api('/api/auth/login',{'password':values['APP_PASSWORD']})['status']==401
     login=api('/api/auth/login',{'password':new});assert login['status']==200
     cookie=login['cookies'][0].split(';')[0]
+    # A previously unmanaged install can adopt host management after saving a
+    # hashed app password; app-side verification bridges the host bootstrap secret.
+    chosen='Hashed-fixture-password-67890'
+    changed=api('/api/account/password',{'currentPassword':new,'newPassword':chosen,'confirmPassword':chosen},cookie)
+    assert changed['status']==200
+    assert api('/api/system/management',cookie=cookie)['status']==401
+    login=api('/api/auth/login',{'password':chosen});assert login['status']==200
+    cookie=login['cookies'][0].split(';')[0]
+    new=chosen
     # Simulate a future official release; only registry download is stubbed. The backup,
     # container recreation, app interruption, socket job and health checks are real.
     manager.latest_release=lambda:future_version
@@ -76,7 +85,7 @@ try:
         if args==('pull','app'):return None
         return old_dc(self,*args,**kwargs)
     rs.Deployment.dc=dc
-    rs.run(['docker','tag','racksmith:account-test','ghcr.io/kaevyx/racksmith:'+future_version])
+    rs.run(['docker','tag','ghcr.io/kaevyx/racksmith:sha-account-fixture','ghcr.io/kaevyx/racksmith:'+future_version])
     accepted=api('/api/system/management',{'action':'update','currentPassword':new,'version':future_version},cookie)
     assert accepted['status']==202
     wait()
@@ -88,7 +97,7 @@ try:
     assert all(stage in reported for stage in ['checking','backup','download','install','health'])
     logout=api('/api/auth/logout',{},cookie)
     assert logout['status']==200 and any('Max-Age=0' in c for c in logout['cookies'])
-    print('PASS: authenticated app-to-host Unix socket, wrong-password rejection, host env persistence, old-session invalidation, new login, update job surviving container replacement, backup and health, logout cookie clearing.')
+    print('PASS: authenticated app-to-host Unix socket, wrong-password rejection, host env persistence, old-session invalidation, new login, hashed-password host adoption, update job surviving container replacement, backup and health, logout cookie clearing.')
 finally:
     server.shutdown();server.server_close();thread.join()
     if host.thread and host.thread.is_alive():host.thread.join(240)

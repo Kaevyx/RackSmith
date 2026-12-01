@@ -17,6 +17,7 @@ export async function db(){
   await p.query(`CREATE TABLE IF NOT EXISTS workspace (id INTEGER PRIMARY KEY CHECK(id=1),name TEXT NOT NULL DEFAULT 'My homelab',description TEXT NOT NULL DEFAULT 'Personal workspace')`);
   await p.query('INSERT INTO workspace(id) VALUES(1) ON CONFLICT DO NOTHING');
   await p.query(`ALTER TABLE workspace ADD COLUMN IF NOT EXISTS display_name TEXT NOT NULL DEFAULT 'Lab Administrator', ADD COLUMN IF NOT EXISTS profile_subtitle TEXT NOT NULL DEFAULT 'Local Workspace'`);
+  await p.query('ALTER TABLE workspace ADD COLUMN IF NOT EXISTS profile_image BYTEA, ADD COLUMN IF NOT EXISTS profile_image_updated_at TIMESTAMPTZ');
   await p.query('CREATE TABLE IF NOT EXISTS integrations (id TEXT PRIMARY KEY,url TEXT NOT NULL,token_id TEXT NOT NULL,secret TEXT NOT NULL)');
   await p.query('ALTER TABLE integrations ADD COLUMN IF NOT EXISTS entry_id UUID REFERENCES entries(id) ON DELETE SET NULL');
   await p.query('CREATE TABLE IF NOT EXISTS database_samples (id BIGSERIAL PRIMARY KEY,target TEXT NOT NULL,sampled_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),metrics JSONB NOT NULL)');

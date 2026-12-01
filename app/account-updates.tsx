@@ -20,6 +20,7 @@ export default function AccountUpdates({section,onAccount}:{section:'account'|'u
  const [cooldown,setCooldown]=useState(0);
  useEffect(()=>{const timer=setInterval(()=>setCooldown(Math.max(0,Math.ceil((cooldownUntil.current-Date.now())/1000))),500);return()=>clearInterval(timer)},[]);
  const job=management?.job,updateJob=job?.action==='update'&&job.id!==dismissed?job:null;
+ const canManage=section==='account'?auth===true&&management!==null:!!management?.available;
  const busy=pending||job?.status==='queued'||job?.status==='running';
  const checkUpdates=useCallback(async(notesVersion?:string,manual=false)=>{
   if(checkInFlight.current||manual&&Date.now()<cooldownUntil.current)return;
@@ -66,6 +67,7 @@ export default function AccountUpdates({section,onAccount}:{section:'account'|'u
  async function submit(event:React.FormEvent<HTMLFormElement>){
   event.preventDefault();const fields=new FormData(event.currentTarget),currentPassword=String(fields.get('currentPassword')||''),newPassword=String(fields.get('newPassword')||'');
   if(section==='account'&&newPassword!==fields.get('confirmPassword')){setError('New passwords do not match.');return}
+  if(section==='account'&&!management?.available){setPending(true);setError('');try{const r=await fetch('/api/account/password',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({currentPassword,newPassword,confirmPassword:fields.get('confirmPassword')})}),data=await r.json();if(!r.ok)throw Error(data.error);window.location.assign('/login')}catch(e){setPending(false);setError((e as Error).message)}return}
   setPending(true);setError('');setMessage('');setDismissed('');
   try{
    const r=await fetch('/api/system/management',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({action:section==='account'?'password':'update',currentPassword,...(section==='account'?{newPassword}:{version:release.latest})})}),data=await r.json();if(!r.ok)throw Error(data.error);
@@ -84,7 +86,7 @@ export default function AccountUpdates({section,onAccount}:{section:'account'|'u
    {section==='updates'&&updateJob&&<UpdateModal job={updateJob} release={release} reconnecting={reconnecting} onAcknowledge={dismissJob}/>}
    {section==='account'?<>
     <div className="account-summary"><div><b>Administrator Access</b><p>{auth===null?'Checking authentication…':auth?'Password Protected':'Authentication is disabled for this local deployment. Set APP_PASSWORD and restart before managing account credentials.'}</p></div>{auth&&<button className="secondary" onClick={()=>void logout()}><LogOut size={15}/>Log Out</button>}</div>
-    <h3>Change Administrator Password</h3><p>Your new password is saved to APP_PASSWORD in the host’s .env.docker file. The app restarts and all existing sessions expire. Sign in with the new password.</p>
+    <h3>Change Administrator Password</h3><p>{management?.available?'Your new password is saved to APP_PASSWORD in the host’s .env.docker file. The app restarts and all existing sessions expire. Sign in with the new password.':'Your new password is stored as a salted hash in persistent app data. All existing sessions expire. Sign in again with your new password. The environment password remains a bootstrap/reset credential.'}</p>
    </>:<>
     <div className="update-version-row"><div><small>Installed Version</small><strong>v{release.current}</strong></div><div><small>Latest Stable Release</small><strong>{release.latest?`v${release.latest}`:'Checking…'}</strong></div></div>
     <div className={`update-release-status ${release.available?'has-update':release.latest?'is-current':''}`}><span role="status"><ShieldCheck size={17}/>{releaseStatus}</span>{release.url&&<a href={release.url} target="_blank" rel="noreferrer">View Release on GitHub</a>}</div>
@@ -93,12 +95,12 @@ export default function AccountUpdates({section,onAccount}:{section:'account'|'u
     <div className="update-safety-note"><h3>Backed Up Before Every Update</h3><p>Your database and app data are backed up before installation. Progress reconnects after the restart. A matching backup is retained if a database migration needs to be reversed manually.</p></div>
    </>}
    {auth&&!management&&<p role="status">Checking host management…</p>}
-   {auth&&management&&!management.available&&<div className="management-setup-notice"><ShieldCheck size={21}/><div><h3>Host Management Not Connected</h3><p>Connect the Linux host manager to enable password changes and update installation from this dashboard.</p><a className="secondary" href="https://github.com/Kaevyx/RackSmith/blob/main/docs/INSTALL.md#in-app-account-and-update-controls" target="_blank" rel="noreferrer">View Host Setup Instructions</a></div></div>}
+   {section==='updates'&&auth&&management&&!management.available&&<div className="management-setup-notice"><ShieldCheck size={21}/><div><h3>Host Management Not Connected</h3><p>Connect the Linux host manager to enable update installation from this dashboard. Password changes are available in Account & Security.</p><a className="secondary" href="https://github.com/Kaevyx/RackSmith/blob/main/docs/INSTALL.md#in-app-account-and-update-controls" target="_blank" rel="noreferrer">View Host Setup Instructions</a></div></div>}
    {management?.available&&(management.protocol||1)<2&&<p className="management-legacy-note">Your host manager supports password changes and updates. Rerun the updated Linux installer once to enable detailed download and installation progress.</p>}
    {auth&&(section==='account'||management?.available&&release.available)&&<form ref={form} className="account-update-form" onSubmit={submit}>
-    <label>Current Password<input name="currentPassword" type="password" autoComplete="current-password" required maxLength={1024} disabled={busy||!management?.available}/></label>
-    {section==='account'&&<><label>New Password<input name="newPassword" type="password" autoComplete="new-password" required minLength={16} maxLength={128} disabled={busy||!management?.available}/><small>16–128 characters. Letters, digits and _ ! @ % . + : / = - are supported.</small></label><label>Confirm New Password<input name="confirmPassword" type="password" autoComplete="new-password" required minLength={16} maxLength={128} disabled={busy||!management?.available}/></label></>}
-    <button className="primary" disabled={busy||!management?.available}>{section==='account'?<KeyRound size={15}/>:<Download size={15}/>} {busy?'Working…':section==='account'?'Save New Password':`Back Up & Install v${release.latest}`}</button>
+    <label>Current Password<input name="currentPassword" type="password" autoComplete="current-password" required maxLength={1024} disabled={busy||!canManage}/></label>
+    {section==='account'&&<><label>New Password<input name="newPassword" type="password" autoComplete="new-password" required minLength={16} maxLength={128} disabled={busy||!canManage}/><small>16–128 characters. Letters, digits and _ ! @ % . + : / = - are supported.</small></label><label>Confirm New Password<input name="confirmPassword" type="password" autoComplete="new-password" required minLength={16} maxLength={128} disabled={busy||!canManage}/></label></>}
+    <button className="primary" disabled={busy||!canManage}>{section==='account'?<KeyRound size={15}/>:<Download size={15}/>} {busy?'Working…':section==='account'?'Save New Password':`Back Up & Install v${release.latest}`}</button>
    </form>}
    {section==='account'&&job?.action==='password'&&<p className="metrics-note" role="status">{reconnecting?'Saving the password and reconnecting…':job.message}</p>}
   </div>

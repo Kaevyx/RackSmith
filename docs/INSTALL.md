@@ -43,7 +43,7 @@ Choose **local**, **lan** or **proxy** when prompted:
 
 The installer generates strong credentials, writes `/opt/racksmith/.env.docker` with mode `600`, validates it, checks the host port, pulls the pinned image and waits for database/app readiness. PostgreSQL has **no published host port**. All application integrations start empty.
 
-The default application image is the published stable `1.0.8` release. Use `--image ghcr.io/kaevyx/racksmith:VERSION` for another published release, or `--image ghcr.io/kaevyx/racksmith@sha256:DIGEST` for an immutable image. See [image selection](DOCKER.md#image-selection-and-updates).
+The default application image is the published stable `1.0.9` release. Use `--image ghcr.io/kaevyx/racksmith:VERSION` for another published release, or `--image ghcr.io/kaevyx/racksmith@sha256:DIGEST` for an immutable image. See [image selection](DOCKER.md#image-selection-and-updates).
 
 Rerunning installation preserves the original URL, image, credentials and volumes. A failed startup retains configuration so it can be resumed. If containers/volumes already exist without their original environment file, installation refuses to invent replacement passwords. Restore the original file first.
 
@@ -110,7 +110,7 @@ For existing Docker installations, run the updated installer once with the origi
 cd ~
 curl -fsSL https://raw.githubusercontent.com/Kaevyx/RackSmith/main/install.sh -o racksmith-install.sh &&
 sudo bash racksmith-install.sh
-sudo racksmith update --image ghcr.io/kaevyx/racksmith:1.0.8
+sudo racksmith update --image ghcr.io/kaevyx/racksmith:1.0.9
 ```
 
 Future stable updates can then be installed from Settings → Updates. For custom directories/projects use the same installer flags as before. `sudo racksmith enable-management` can re-enable the socket/service after restoring an installation. The manager remembers the most recent job and reports an interrupted job as failed on restart; run `racksmith doctor` before retrying.
@@ -159,3 +159,18 @@ sudo racksmith configure --url https://YOUR_DOMAIN --bind 127.0.0.1
 | Installation interrupted | Rerun with the same directory/project; saved credentials are reused. Restore original configuration if it is missing. |
 
 Windows/macOS users can continue using [manual Docker Compose](DOCKER.md#manual-docker-compose); the management utility targets Linux and does not install Docker Desktop.
+
+## First Sign-In and Guided Setup
+
+The generated `APP_PASSWORD` is your temporary administrator password. Retrieve it privately using the command printed by the installer, open your configured browser URL and sign in. New installations open setup automatically:
+
+1. Check the official stable release. With host management connected, install an available update on this screen and follow its progress and release notes.
+2. Create and confirm your own administrator password, then sign in again.
+3. Save your workspace name and display profile; optionally upload a profile image.
+4. Add your first servers/services or continue to the dashboard. Configure their API credentials later in Connection Settings. Bundled PostgreSQL monitoring is already registered.
+
+Existing installations keep their login and workspace. The wizard does not reset existing data.
+
+Managed password changes update `APP_PASSWORD` in `.env.docker` through the host manager. Plain Docker and native installations without that manager store a salted scrypt hash in persistent app data. Keep `/data` (or the native app-data directory) with your database backups. The original environment password stops working after a saved password change. To recover access as the host administrator, set a **different** strong `APP_PASSWORD` and recreate/restart the app; this deliberate environment change overrides the saved hash and invalidates existing sessions. Do not publish either credential or the app-data files.
+
+The top-right profile menu provides Edit Profile, Account & Security and Log Out. The footer version and any Update Available badge open Settings → Updates.

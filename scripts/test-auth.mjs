@@ -1,7 +1,7 @@
 import fs from 'node:fs';
 import ts from 'typescript';
 import assert from 'node:assert/strict';
-const source=ts.transpileModule(fs.readFileSync(new URL('../lib/auth.ts',import.meta.url),'utf8'),{compilerOptions:{module:ts.ModuleKind.ESNext,target:ts.ScriptTarget.ES2022}}).outputText;
+const source=ts.transpileModule(fs.readFileSync(new URL('../lib/auth.ts',import.meta.url),'utf8'),{compilerOptions:{module:ts.ModuleKind.ESNext,target:ts.ScriptTarget.ES2022}}).outputText.replace("'./admin-credentials.mjs'",JSON.stringify(new URL('../lib/admin-credentials.mjs',import.meta.url).href));
 const {createSession,validSession,passwordMatches}=await import('data:text/javascript;base64,'+Buffer.from(source).toString('base64'));
 const previous={password:process.env.APP_PASSWORD,key:process.env.AUTH_SESSION_SECRET};
 try{process.env.APP_PASSWORD='fixture-password-not-a-real-secret';process.env.AUTH_SESSION_SECRET='a'.repeat(64);

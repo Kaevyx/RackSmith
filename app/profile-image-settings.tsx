@@ -1,0 +1,9 @@
+'use client';
+import {useRef,useState} from 'react';
+import {Upload,Trash2} from 'lucide-react';
+import type {Workspace} from './workspace-settings';
+export default function ProfileImageSettings({value,onSaved,connected}:{value:Workspace;onSaved:(value:Workspace)=>void;connected:boolean}){
+ const file=useRef<HTMLInputElement>(null),[busy,setBusy]=useState(false),[error,setError]=useState('');
+ async function save(image?:File){if(image&&image.size>5*1024*1024){setError('Choose an image smaller than 5 MB.');return}setBusy(true);setError('');try{const r=await fetch('/api/workspace/avatar',{method:image?'PUT':'DELETE',...(image?{headers:{'Content-Type':image.type},body:image}:{})}),data=await r.json();if(!r.ok)throw Error(data.error);onSaved({...value,profileImageUrl:data.profileImageUrl})}catch(e){setError((e as Error).message)}finally{setBusy(false);if(file.current)file.current.value=''}}
+ return <div className="profile-image-settings"><div className="profile-image-preview">{value.profileImageUrl?<img src={value.profileImageUrl} alt="Current Profile"/>:<span>{Array.from(value.displayName||'?')[0].toUpperCase()}</span>}</div><div><strong>Profile Image</strong><p>PNG, JPEG or WebP · Up to 5 MB. Saved locally in your workspace.</p><div className="integration-actions"><button type="button" className="secondary" disabled={busy||!connected} onClick={()=>file.current?.click()}><Upload size={14}/>{busy?'Saving…':value.profileImageUrl?'Change Image':'Upload Image'}</button>{value.profileImageUrl&&<button type="button" className="text-button" disabled={busy||!connected} onClick={()=>void save()}><Trash2 size={14}/>Remove</button>}</div><input ref={file} hidden type="file" accept="image/png,image/jpeg,image/webp" onChange={e=>{const image=e.target.files?.[0];if(image)void save(image)}}/>{error&&<p className="error" role="alert">{error}</p>}</div></div>
+}
