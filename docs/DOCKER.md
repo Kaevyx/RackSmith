@@ -16,11 +16,11 @@ Download `compose.docker.yaml` from the repository into an empty folder. Generat
 
 ```sh
 umask 077
-test ! -e .env.docker && docker run --rm ghcr.io/kaevyx/racksmith:1.0.9 generate-config > .env.docker
+test ! -e .env.docker && docker run --rm ghcr.io/kaevyx/racksmith:1.0.10 generate-config > .env.docker
 docker compose --env-file .env.docker -f compose.docker.yaml up -d
 ```
 
-Open http://localhost:3000. The generated `APP_PASSWORD` in `.env.docker` is your sign-in password. Keep that file private. On PowerShell, use `if (!(Test-Path .env.docker)) { docker run --rm ghcr.io/kaevyx/racksmith:1.0.9 generate-config | Set-Content -Encoding ascii .env.docker }`; protect it with your account’s filesystem permissions. Do not run the generate command over an existing configuration file: it replaces the generated passwords. The generated database password is hex, so it can safely appear in a PostgreSQL URL. If you choose your own database password, URL-encode reserved characters in the app's connection string.
+Open http://localhost:3000. The generated `APP_PASSWORD` in `.env.docker` is your sign-in password. Keep that file private. On PowerShell, use `if (!(Test-Path .env.docker)) { docker run --rm ghcr.io/kaevyx/racksmith:1.0.10 generate-config | Set-Content -Encoding ascii .env.docker }`; protect it with your account’s filesystem permissions. Do not run the generate command over an existing configuration file: it replaces the generated passwords. The generated database password is hex, so it can safely appear in a PostgreSQL URL. If you choose your own database password, URL-encode reserved characters in the app's connection string.
 
 The default port binding is loopback-only. For access from other devices on a trusted LAN/VPN, edit `.env.docker`:
 
@@ -81,7 +81,7 @@ For a private CA, mount a PEM bundle read-only and set `NODE_EXTRA_CA_CERTS=/run
 
 ## Image selection and updates
 
-The guided installer pins stable release `1.0.9` by default. `:latest` follows stable releases and can change when pulled; `:edge` follows development. `:1.0.3` selects a release, `:sha-…` selects a build's short commit tag, and `@sha256:…` pins an immutable manifest digest. Use a digest for strict reproducibility. Updates never choose a new application version automatically.
+The guided installer pins stable release `1.0.10` by default. `:latest` follows stable releases and can change when pulled; `:edge` follows development. `:1.0.3` selects a release, `:sha-…` selects a build's short commit tag, and `@sha256:…` pins an immutable manifest digest. Use a digest for strict reproducibility. Updates never choose a new application version automatically.
 
 For managed Linux installations:
 

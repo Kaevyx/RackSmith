@@ -17,7 +17,7 @@ services:
       timeout: 5s
       retries: 12
   app:
-    image: ${APP_IMAGE:-ghcr.io/kaevyx/racksmith:1.0.9}
+    image: ${APP_IMAGE:-ghcr.io/kaevyx/racksmith:1.0.10}
     restart: unless-stopped
     init: true
     stop_grace_period: 15s
