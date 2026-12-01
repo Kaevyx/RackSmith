@@ -1,6 +1,6 @@
 {
   "name": "racksmith",
-  "version": "1.0.0",
+  "version": "1.0.1",
   "private": true,
   "scripts": {
     "dev": "node scripts/local-server.mjs dev",
@@ -28,6 +28,6 @@
   "license": "MIT",
   "repository": {
     "type": "git",
-    "url": "https://github.com/Kaevyx/racksmith.git"
+    "url": "https://github.com/Kaevyx/RackSmith.git"
   }
 }

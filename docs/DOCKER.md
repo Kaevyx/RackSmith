@@ -1,6 +1,6 @@
-# Running Racksmith with Docker
+# Running RackSmith with Docker
 
-Repository: https://github.com/Kaevyx/racksmith
+Repository: https://github.com/Kaevyx/RackSmith
 
 Image: `ghcr.io/kaevyx/racksmith` (available after the publishing workflow runs).
 

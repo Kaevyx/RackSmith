@@ -1,4 +1,4 @@
-# Racksmith
+# RackSmith
 
 A local Next.js / TypeScript dashboard backed by PostgreSQL. pgAdmin 4 is the database administration UI, not the database engine.
 

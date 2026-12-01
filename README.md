@@ -1,4 +1,4 @@
-# Racksmith
+# RackSmith
 
 A self-hosted dashboard for the servers and services in your homelab. Built with Next.js and PostgreSQL, with background monitoring and encrypted integration credentials.
 
@@ -15,7 +15,7 @@ A self-hosted dashboard for the servers and services in your homelab. Built with
 
 ## Run with Docker
 
-The recommended setup uses two containers: Racksmith and PostgreSQL. Download `compose.docker.yaml` into an empty folder, then run:
+The recommended setup uses two containers: RackSmith and PostgreSQL. Download `compose.docker.yaml` into an empty folder, then run:
 
 ```sh
 docker run --rm ghcr.io/kaevyx/racksmith:latest generate-config > .env.docker
