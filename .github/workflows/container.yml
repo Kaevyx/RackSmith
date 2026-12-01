@@ -31,6 +31,15 @@ jobs:
           cache: npm
       - run: npm ci --no-audit --no-fund
       - run: npm run typecheck
+      - name: Validate native LXC installer
+        run: |
+          bash -n scripts/install-lxc.sh
+          shellcheck scripts/install-lxc.sh
+          if sudo bash scripts/install-lxc.sh --inside-lxc > /tmp/lxc-guard.log 2>&1; then
+            echo 'Installer failed to reject a non-LXC host'
+            exit 1
+          fi
+          grep -F 'only runs inside an LXC' /tmp/lxc-guard.log
       - name: Run isolated and fixture tests
         run: |
           for test in scripts/test-*.mjs; do node "$test"; done

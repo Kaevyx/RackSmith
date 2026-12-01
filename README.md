@@ -30,6 +30,7 @@ Already have PostgreSQL? Use [the docker run instructions](docs/DOCKER.md#existi
 
 ## Documentation
 
+- [Native Proxmox LXC installation (experimental)](docs/LXC.md)
 - [Docker installation, backups, updates and networking](docs/DOCKER.md)
 - [Local development and integration notes](docs/DEVELOPMENT.md)
 - [Security model and reporting](SECURITY.md)
