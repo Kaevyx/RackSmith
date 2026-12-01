@@ -15,6 +15,26 @@ def settings(**changes):
 
 
 class DeploymentTests(unittest.TestCase):
+    def test_simple_install_uses_detected_lan_without_questions(self):
+        args=argparse.Namespace(mode=None,port=None,url=None,bind=None,advanced=False)
+        with patch.object(rs,'primary_address',return_value='192.0.2.42'),patch.object(rs,'ask',side_effect=AssertionError('Unexpected prompt')):
+            self.assertEqual(rs.install_options(args),('3000','http://192.0.2.42:3000','0.0.0.0'))
+
+    def test_advanced_install_retains_local_access_choice(self):
+        args=argparse.Namespace(mode=None,port=None,url=None,bind=None,advanced=True)
+        with patch.object(rs,'ask',side_effect=['local','8123','http://localhost:8123']):
+            self.assertEqual(rs.install_options(args),('8123','http://localhost:8123','127.0.0.1'))
+
+    def test_ambiguous_address_requires_explicit_configuration(self):
+        args=argparse.Namespace(mode=None,port=None,url=None,bind=None,advanced=False)
+        with patch.object(rs,'primary_address',return_value=None):
+            with self.assertRaisesRegex(rs.DeploymentError,'--advanced'):
+                rs.install_options(args)
+
+    def test_route_address_preferred_over_docker_bridge(self):
+        with patch.object(rs,'run',return_value=subprocess.CompletedProcess([],0,b'[{"prefsrc":"192.0.2.42"}]',b'')),patch.object(rs,'local_addresses',return_value=['172.17.0.1','192.0.2.42']):
+            self.assertEqual(rs.primary_address(),'192.0.2.42')
+
     def test_purge_deletes_only_validated_project_without_backup(self):
         config={'services':{'app':{},'postgres':{}},'volumes':{name:{'name':'racksmith_'+name} for name in ('app_data','postgres_data')}}
         with tempfile.TemporaryDirectory() as parent:

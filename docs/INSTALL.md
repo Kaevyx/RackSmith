@@ -1,3 +1,19 @@
+## Quick Installation
+
+With Docker installed:
+
+```sh
+curl -fsSL https://raw.githubusercontent.com/Kaevyx/RackSmith/main/install.sh | sudo bash -s -- --simple
+```
+
+`--simple` is the default: LAN access, detected host address and port 3000. No networking questions. The final terminal banner shows the URL and temporary password. `--advanced` asks for access mode, port and browser URL; it also works when piping the installer. Explicit `--mode`, `--url`, `--port`, `--bind` and `--timezone` options remain available. If address detection is ambiguous, supply `--url` or use advanced mode. Existing installations retain their configuration.
+
+Full removal, including all RackSmith data and backups, without an archive:
+
+```sh
+sudo racksmith uninstall --purge --confirm
+```
+
 # Install RackSmith on a Linux server
 
 RackSmith uses two containers: the dashboard and a private PostgreSQL database. Docker Engine runs containers; the Docker Compose plugin starts and connects this stack. You need both, plus Python 3.9+, curl and your distribution's timezone data. Ubuntu and Debian are the primary installer targets; amd64 and arm64 images are available.
@@ -22,21 +38,21 @@ sudo apt-get install -y python3 curl ca-certificates tzdata
 
 ## 2. Download, review and install
 
-Download the installer rather than piping an unreviewed script directly into a root shell:
+To review the installer before running it:
 
 ```bash
 cd ~
 curl -fsSL https://raw.githubusercontent.com/Kaevyx/RackSmith/main/install.sh -o racksmith-install.sh &&
 less racksmith-install.sh &&
-sudo bash racksmith-install.sh
+sudo bash racksmith-install.sh --advanced
 ```
 
 The bootstrap downloads the management utility and Compose template from the same resolved Git commit. These are trusted upstream code, like the application image; review `scripts/racksmith.py` in the repository too if required by your policy. No website at `racksmith.app` is required.
 
-Choose **local**, **lan** or **proxy** when prompted:
+In advanced mode, choose **local**, **lan** or **proxy** when prompted:
 
 - **local**: only the server itself can access `http://localhost:3000`; useful with an SSH tunnel.
-- **lan**: enter the address you will use in your browser. Detected server addresses are suggestions and may include Docker bridge addresses; choose the correct LAN interface or your own DNS name. Binding to `0.0.0.0` listens on every IPv4 interface, so restrict access with your network firewall. Plain HTTP sends the password over the network; use HTTPS or a VPN where appropriate.
+- **lan**: enter the address you will use in your browser. The suggested address uses the host routing table; verify it or enter your own DNS name. Binding to `0.0.0.0` listens on every IPv4 interface, so restrict access with your network firewall. Plain HTTP sends the password over the network; use HTTPS or a VPN where appropriate.
 - **proxy**: enter your HTTPS hostname. The default backend listens on `127.0.0.1:3000`, suitable for a proxy running on the host. For a proxy on another machine or in another Docker network, choose a reachable `--bind` address and restrict backend access to that proxy.
 
 **Every installation uses its own IP address or hostname. No personal LAN address is built in.** `PUBLIC_URL` is the exact browser origin including protocol and non-default port. `BIND_ADDRESS` controls the host listener, and is a different setting: `0.0.0.0` is never a browser URL.
@@ -49,7 +65,7 @@ Rerunning installation preserves the original URL, image, credentials and volume
 
 ## 3. Sign in
 
-The installer prints the URL and container readiness result, never the generated password. Retrieve it privately on the server:
+The final installer banner prints the browser URL and temporary administrator password directly in an interactive terminal. No extra command is needed. If you redirected output or need to recover the initial credentials, retrieve them privately on the server:
 
 ```bash
 sudo grep '^APP_PASSWORD=' /opt/racksmith/.env.docker
@@ -109,7 +125,7 @@ For existing Docker installations, run the updated installer once with the origi
 ```bash
 cd ~
 curl -fsSL https://raw.githubusercontent.com/Kaevyx/RackSmith/main/install.sh -o racksmith-install.sh &&
-sudo bash racksmith-install.sh
+sudo bash racksmith-install.sh --advanced
 sudo racksmith update --image ghcr.io/kaevyx/racksmith:1.0.12
 ```
 

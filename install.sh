@@ -22,24 +22,33 @@ done
 # Keep diagnostics available even if the first container start fails.
 install -d -m 755 /usr/local/lib/racksmith
 install -m 644 "$bundle/racksmith.py" "$bundle/manager.py" "$bundle/image_progress.py" "$bundle/compose.docker.yaml" "$bundle/compose.management.yaml" /usr/local/lib/racksmith/
-python3 - "$@" <<'METADATA'
+fresh_install=$(python3 - "$@" <<'METADATA'
 import argparse, json
 from pathlib import Path
 p = argparse.ArgumentParser(add_help=False)
-p.add_argument('--directory', default='/opt/racksmith')
-p.add_argument('--project', default='racksmith')
+metadata = Path('/usr/local/lib/racksmith/installation.json')
+saved = json.loads(metadata.read_text()) if metadata.exists() else {}
+p.add_argument('--directory', default=saved.get('directory', '/opt/racksmith'))
+p.add_argument('--project', default=saved.get('project', 'racksmith'))
 args, _ = p.parse_known_args()
-Path('/usr/local/lib/racksmith/installation.json').write_text(json.dumps({'directory': str(Path(args.directory).resolve()), 'project': args.project}))
+print('1' if not (Path(args.directory) / '.env.docker').exists() else '0')
+metadata.write_text(json.dumps({'directory': str(Path(args.directory).resolve()), 'project': args.project}))
 METADATA
+)
 cat > /usr/local/bin/racksmith <<'WRAPPER'
 #!/usr/bin/env bash
 exec python3 /usr/local/lib/racksmith/racksmith.py "$@"
 WRAPPER
 chmod 755 /usr/local/bin/racksmith
-python3 "$bundle/racksmith.py" install "$@"
+racksmith install --defer-access-summary "$@"
 if command -v systemctl >/dev/null && [[ -d /run/systemd/system ]]; then
   racksmith enable-management
 else
   echo 'In-app deployment controls need systemd. Use racksmith commands on this host until a manager is enabled.'
 fi
 echo 'Management command installed: sudo racksmith --help'
+if [[ $fresh_install == 1 ]]; then
+  racksmith access --initial
+else
+  racksmith access
+fi

@@ -177,10 +177,42 @@ def local_addresses():
     return sorted(addresses)
 
 
+def primary_address():
+    # Route lookup selects the host interface without sending traffic.
+    with contextlib.suppress(OSError, DeploymentError, ValueError, KeyError, IndexError):
+        routes = json.loads(run(['ip', '-j', 'route', 'get', '1.1.1.1'], timeout=10).stdout)
+        address = ipaddress.IPv4Address(routes[0].get('prefsrc') or routes[0]['src'])
+        if not (address.is_loopback or address.is_link_local or address.is_unspecified or address.is_multicast):
+            return str(address)
+    addresses = local_addresses()
+    return addresses[0] if len(addresses) == 1 else None
+
+
 def ask(prompt, default):
-    if not sys.stdin.isatty():
+    if sys.stdin.isatty():
+        return input(f'{prompt} [{default}]: ').strip() or default
+    try:
+        with open('/dev/tty', 'r+') as terminal:
+            terminal.write(f'{prompt} [{default}]: ')
+            terminal.flush()
+            return terminal.readline().strip() or default
+    except OSError:
         return default
-    return input(f'{prompt} [{default}]: ').strip() or default
+
+
+def install_options(args):
+    advanced = getattr(args, 'advanced', False)
+    mode = args.mode or (ask('Access: local, lan, or proxy', 'lan') if advanced else 'lan')
+    if mode not in ('local', 'lan', 'proxy'):
+        raise DeploymentError('Access mode must be local, lan or proxy.')
+    port = str(args.port or (ask('Application port', '3000') if advanced else '3000'))
+    address = primary_address() if mode == 'lan' and not args.url else None
+    suggestion = f'http://localhost:{port}' if mode == 'local' else (f'http://{address}:{port}' if address else '')
+    url = args.url or (ask('Browser URL (HTTPS for a proxy)', suggestion) if advanced else suggestion)
+    if not url or (mode == 'proxy' and urlsplit(url).scheme != 'https'):
+        raise DeploymentError('Could not determine a browser URL. Rerun with --advanced or supply --url explicitly.')
+    bind = args.bind or ('0.0.0.0' if mode == 'lan' else '127.0.0.1')
+    return port, url, bind
 
 
 class Deployment:
@@ -267,18 +299,7 @@ class Deployment:
         for kind in ('volume', 'container'):
             if run(['docker', kind, 'ls', '-q', '--filter', f'label=com.docker.compose.project={self.project}']).stdout.strip():
                 raise DeploymentError('Existing RackSmith project data found without configuration. Restore its original .env.docker; existing credentials cannot be regenerated.')
-        mode = args.mode or ask('Access: local, lan, or proxy', 'local')
-        if mode not in ('local', 'lan', 'proxy'):
-            raise DeploymentError('Access mode must be local, lan or proxy.')
-        port = str(args.port or ask('Application port', '3000'))
-        addresses = local_addresses()
-        if addresses:
-            print('Detected addresses (verify the correct interface): ' + ', '.join(addresses))
-        suggestion = f'http://localhost:{port}' if mode == 'local' else (f'http://{addresses[0]}:{port}' if mode == 'lan' and len(addresses) == 1 else '')
-        url = args.url or ask('Exact browser URL (your hostname or IP; HTTPS for a proxy)', suggestion)
-        if not url or (mode == 'proxy' and urlsplit(url).scheme != 'https'):
-            raise DeploymentError('Provide --url with your browser-facing origin; proxy mode requires HTTPS.')
-        bind = args.bind or ('0.0.0.0' if mode == 'lan' else '127.0.0.1')
+        port, url, bind = install_options(args)
         if bind == '0.0.0.0':
             print('LAN binding exposes port ' + port + ' on every IPv4 interface. Restrict access with your network firewall; use HTTPS/VPN for untrusted networks.')
         values = validate(dict(APP_IMAGE=args.image or DEFAULT_IMAGE, POSTGRES_PASSWORD=secrets.token_hex(24), APP_PASSWORD=secrets.token_urlsafe(32), PUBLIC_URL=url.rstrip('/'), BIND_ADDRESS=bind, APP_PORT=port, TZ=args.timezone or 'UTC'))
@@ -503,15 +524,19 @@ WantedBy=multi-user.target
 
 
 def show_install_access(deployment, fresh):
-    print('RackSmith is ready: ' + deployment.values['PUBLIC_URL'])
+    print('\n' + '=' * 64)
+    print('RACKSMITH INSTALLATION COMPLETE')
+    print('=' * 64)
+    print('Open in Your Browser: ' + deployment.values['PUBLIC_URL'])
     if fresh and sys.stdout.isatty():
-        print('Temporary Administrator Password: ' + deployment.values['APP_PASSWORD'])
-        print('Sign in at the URL above, then choose and confirm your own password during setup.')
-        print('Keep this temporary password private. It is displayed only after a fresh interactive installation.')
+        print('\nTemporary Administrator Password:')
+        print('\n    ' + deployment.values['APP_PASSWORD'] + '\n')
+        print('Sign in above. Setup will ask you to choose your own password.')
+        print('Keep this temporary password private.')
     else:
-        print('Existing credentials are preserved.' if not fresh else 'Temporary password saved in the private configuration file.')
-    print('Retrieve the administrator password privately: sudo grep ^APP_PASSWORD= ' + str(deployment.env))
-    print('Next: racksmith status | racksmith doctor | racksmith backup')
+        print('Use your existing administrator password.' if not fresh else 'Temporary password saved in the private configuration file.')
+        print('Retrieve initial credentials: sudo grep ^APP_PASSWORD= ' + str(deployment.env))
+    print('=' * 64)
 
 
 def main(argv=None):
@@ -536,7 +561,13 @@ def main(argv=None):
     install.add_argument('--project', default=argparse.SUPPRESS)
     for flag in ('mode', 'url', 'bind', 'port', 'timezone', 'image'):
         install.add_argument('--' + flag)
+    modes = install.add_mutually_exclusive_group()
+    modes.add_argument('--simple', action='store_true', help='Automatic LAN installation (default).')
+    modes.add_argument('--advanced', action='store_true', help='Choose access mode, port and browser URL.')
+    install.add_argument('--defer-access-summary', action='store_true', help=argparse.SUPPRESS)
     install.add_argument('--install-compose', action='store_true')
+    access = commands.add_parser('access')
+    access.add_argument('--initial', action='store_true', help=argparse.SUPPRESS)
     for name in ('status', 'doctor', 'logs', 'restart', 'backup', 'password-reset', 'db-password-rotate', 'enable-management'):
         commands.add_parser(name)
     update = commands.add_parser('update')
@@ -568,10 +599,13 @@ def main(argv=None):
             if args.command == 'install':
                 fresh = deployment.values is None
                 deployment.install(args)
-                show_install_access(deployment, fresh)
+                if not args.defer_access_summary:
+                    show_install_access(deployment, fresh)
             else:
                 deployment.require()
-                if args.command in ('status', 'doctor'):
+                if args.command == 'access':
+                    show_install_access(deployment, args.initial)
+                elif args.command in ('status', 'doctor'):
                     deployment.doctor()
                 elif args.command == 'logs':
                     text = deployment.dc('logs', '--no-color', '--tail=100').stdout.decode(errors='replace')

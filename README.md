@@ -17,16 +17,21 @@ A self-hosted dashboard for the servers and services in your homelab. Built with
 
 ## Run with Docker
 
-On a Linux server with Docker installed, download and review the installer, then choose local-only, LAN or HTTPS proxy access:
+On a Linux server with Docker installed, use the simple installer:
 
 ```sh
-cd ~
-curl -fsSL https://raw.githubusercontent.com/Kaevyx/RackSmith/main/install.sh -o racksmith-install.sh &&
-less racksmith-install.sh &&
-sudo bash racksmith-install.sh
+curl -fsSL https://raw.githubusercontent.com/Kaevyx/RackSmith/main/install.sh | sudo bash -s -- --simple
 ```
 
-The installer generates private credentials, starts PostgreSQL and RackSmith, waits for health checks, and prints your chosen browser URL and password retrieval instructions. Every installation uses its own hostname or IP. Existing configuration and data are preserved on reruns.
+Simple mode detects your LAN address and uses port 3000, with no networking questions. The final completion banner displays your browser URL and temporary administrator password directly in the terminal. First sign-in guides you through choosing your own password. Existing configuration and data are preserved on reruns. Credentials are omitted from redirected installer output.
+
+For local-only access, a reverse proxy or a custom port, use `--advanced` instead of `--simple`. You can also download and review the script before running it. Keep LAN access on a trusted network; use HTTPS or a VPN for remote access.
+
+To completely uninstall RackSmith, including its database, settings and backups (no archive):
+
+```sh
+sudo racksmith uninstall --purge --confirm
+```
 
 Use `sudo racksmith status`, `sudo racksmith doctor` and `sudo racksmith backup` to manage the stack. Updates require an explicit image choice and take a safety backup. See the [beginner installation guide](docs/INSTALL.md) for prerequisites, LAN/proxy access, updates, password rotation and restore.
 
