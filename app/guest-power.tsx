@@ -13,7 +13,7 @@ export default function GuestPower({guest,onComplete}:{guest:Guest;onComplete:()
   try{for(let i=0;i<60;i++){
    if(!mounted.current)return;
    const r=await fetch(`/api/proxmox/task?${new URLSearchParams(t)}`,{signal:AbortSignal.timeout(12000)});const data=await r.json();if(!r.ok)throw Error(data.error);
-   if(data.status==='stopped'){setTask(null);if(data.exitstatus!=='OK')throw Error(`Task failed: ${data.exitstatus||'unknown result'}`);setMessage('Task completed successfully. Refreshing…');await onComplete();if(mounted.current)setMessage('');return}
+   if(data.status==='stopped'){setTask(null);if(data.exitstatus!=='OK')throw Error(`Task failed: ${data.exitstatus||'unknown result'}`);setMessage('Task Completed Successfully. Refreshing…');await onComplete();if(mounted.current)setMessage('');return}
    if(data.status!=='running')throw Error('Unexpected task status. Check Proxmox.');
    await new Promise(resolve=>setTimeout(resolve,2000));
   }throw Error('Task is still pending. Check its status again; do not resubmit the action.');
