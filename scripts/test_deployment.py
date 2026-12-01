@@ -15,6 +15,24 @@ def settings(**changes):
 
 
 class DeploymentTests(unittest.TestCase):
+    def test_initial_password_display_is_fresh_and_interactive_only(self):
+        class Terminal(io.StringIO):
+            def isatty(self):
+                return True
+        with tempfile.TemporaryDirectory() as folder:
+            deployment=rs.Deployment(folder)
+            deployment.values=settings()
+            for fresh,interactive,shown in [(True,True,True),(False,True,False),(True,False,False)]:
+                output=Terminal() if interactive else io.StringIO()
+                with contextlib.redirect_stdout(output):
+                    rs.show_install_access(deployment,fresh)
+                text=output.getvalue()
+                self.assertIn(deployment.values['PUBLIC_URL'],text)
+                self.assertEqual(deployment.values['APP_PASSWORD'] in text,shown)
+                self.assertNotIn(deployment.values['POSTGRES_PASSWORD'],text)
+                if shown:
+                    self.assertIn('Temporary Administrator Password:',text)
+
     def test_per_install_addresses_and_images(self):
         for url in ['https://lab.example.org', 'http://192.0.2.34:8123', 'http://[2001:db8::1]:3000']:
             self.assertEqual(rs.validate(settings(PUBLIC_URL=url))['PUBLIC_URL'], url)

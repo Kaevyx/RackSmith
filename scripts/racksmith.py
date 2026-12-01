@@ -460,6 +460,18 @@ WantedBy=multi-user.target
         print('Update healthy. PostgreSQL data and encryption keys preserved.')
 
 
+def show_install_access(deployment, fresh):
+    print('RackSmith is ready: ' + deployment.values['PUBLIC_URL'])
+    if fresh and sys.stdout.isatty():
+        print('Temporary Administrator Password: ' + deployment.values['APP_PASSWORD'])
+        print('Sign in at the URL above, then choose and confirm your own password during setup.')
+        print('Keep this temporary password private. It is displayed only after a fresh interactive installation.')
+    else:
+        print('Existing credentials are preserved.' if not fresh else 'Temporary password saved in the private configuration file.')
+    print('Retrieve the administrator password privately: sudo grep ^APP_PASSWORD= ' + str(deployment.env))
+    print('Next: racksmith status | racksmith doctor | racksmith backup')
+
+
 def main(argv=None):
     # The Linux bootstrap remembers a custom installation location for subsequent commands.
     defaults = {'directory': '/opt/racksmith', 'project': 'racksmith'}
@@ -511,10 +523,9 @@ def main(argv=None):
             except BlockingIOError:
                 raise DeploymentError('Another RackSmith management command is running.') from None
             if args.command == 'install':
+                fresh = deployment.values is None
                 deployment.install(args)
-                print('RackSmith is ready: ' + deployment.values['PUBLIC_URL'])
-                print('Retrieve the administrator password privately: sudo grep ^APP_PASSWORD= ' + str(deployment.env))
-                print('Next: racksmith status | racksmith doctor | racksmith backup')
+                show_install_access(deployment, fresh)
             else:
                 deployment.require()
                 if args.command in ('status', 'doctor'):

@@ -180,3 +180,5 @@ During the first setup password change, only the initiating browser receives a r
 Password fields include a strength estimate, requirements checklist and confirmation feedback. New passwords must use 16–128 supported characters and avoid obvious common or repeated choices. The same policy is enforced by the server. A strong indicator is guidance, not a guarantee of password security.
 
 Password validation uses local common-password/English dictionaries and pattern analysis, with explicit rejection of repeated blocks and predictable affixes. New passwords must be rated Good or Strong. No passwords are sent to external scoring or breach-check services. These rules apply to newly chosen passwords; an update does not invalidate existing administrator credentials.
+
+On a fresh interactive Docker installation, the installer prints the browser URL and the generated temporary administrator password after health checks succeed. Rerunning it preserves existing credentials and does not display the password again. Non-interactive or redirected output provides the private retrieval command instead, keeping secrets out of unattended installation logs.
