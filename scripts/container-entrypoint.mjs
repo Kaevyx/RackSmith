@@ -3,7 +3,7 @@ import {randomBytes} from 'node:crypto';
 import {spawn} from 'node:child_process';
 import {join} from 'node:path';
 if(process.argv[2]==='generate-config'){
- console.log(['# Generated private configuration. Do not commit this file.','APP_IMAGE=ghcr.io/kaevyx/racksmith:1.0.6',`POSTGRES_PASSWORD=${randomBytes(24).toString('hex')}`,`APP_PASSWORD=${randomBytes(24).toString('base64url')}`,'PUBLIC_URL=http://localhost:3000','BIND_ADDRESS=127.0.0.1','APP_PORT=3000','TZ=UTC'].join('\n'));process.exit(0);
+ console.log(['# Generated private configuration. Do not commit this file.','APP_IMAGE=ghcr.io/kaevyx/racksmith:1.0.7',`POSTGRES_PASSWORD=${randomBytes(24).toString('hex')}`,`APP_PASSWORD=${randomBytes(24).toString('base64url')}`,'PUBLIC_URL=http://localhost:3000','BIND_ADDRESS=127.0.0.1','APP_PORT=3000','TZ=UTC'].join('\n'));process.exit(0);
 }
 if(!process.env.DATABASE_URL){console.error('Set DATABASE_URL or use the supplied Docker Compose configuration.');process.exit(1)}
 if(!process.env.APP_PASSWORD||process.env.APP_PASSWORD.length<16){console.error('Set APP_PASSWORD to at least 16 characters before starting the container.');process.exit(1)}
