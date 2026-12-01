@@ -13,6 +13,7 @@ python3 -c 'import sys; assert sys.version_info >= (3,9)' || { echo 'Python 3.9+
 case $(uname -m) in x86_64|aarch64|arm64) ;; *) echo 'Supported architectures: amd64 and arm64.' >&2; exit 1 ;; esac
 bundle=$(mktemp -d)
 trap 'rm -rf -- "$bundle"' EXIT
+trap 'echo "RackSmith installation stopped before completion (exit $?). Rerun the installer to resume; existing configuration is preserved." >&2' ERR
 # Resolve main once so the CLI and Compose template come from the same immutable commit.
 curl -fsSL --retry 3 https://api.github.com/repos/Kaevyx/RackSmith/commits/main -o "$bundle/commit.json"
 revision=$(python3 -c 'import json,sys,re; s=json.load(open(sys.argv[1]))["sha"]; assert re.fullmatch("[a-f0-9]{40}",s); print(s)' "$bundle/commit.json")
@@ -40,15 +41,15 @@ cat > /usr/local/bin/racksmith <<'WRAPPER'
 exec python3 /usr/local/lib/racksmith/racksmith.py "$@"
 WRAPPER
 chmod 755 /usr/local/bin/racksmith
-racksmith install --defer-access-summary "$@"
+racksmith install --defer-access-summary "$@" </dev/null
 if command -v systemctl >/dev/null && [[ -d /run/systemd/system ]]; then
-  racksmith enable-management
+  racksmith enable-management </dev/null
 else
   echo 'In-app deployment controls need systemd. Use racksmith commands on this host until a manager is enabled.'
 fi
 echo 'Management command installed: sudo racksmith --help'
 if [[ $fresh_install == 1 ]]; then
-  racksmith access --initial
+  racksmith access --initial </dev/null
 else
-  racksmith access
+  racksmith access </dev/null
 fi

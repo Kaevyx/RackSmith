@@ -118,7 +118,7 @@ def config_bytes(values):
 
 def run(command, *, data=None, check=True, timeout=600, env=None):
     try:
-        result = subprocess.run(command, input=data, stdout=subprocess.PIPE, stderr=subprocess.PIPE, timeout=timeout, check=False, env=env)
+        result = subprocess.run(command, input=data, stdin=subprocess.DEVNULL if data is None else None, stdout=subprocess.PIPE, stderr=subprocess.PIPE, timeout=timeout, check=False, env=env)
     except (OSError, subprocess.TimeoutExpired):
         raise DeploymentError('A deployment command could not run or timed out. Check Docker and retry; configuration and volumes were retained.') from None
     if check and result.returncode:

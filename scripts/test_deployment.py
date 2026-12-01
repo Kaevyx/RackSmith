@@ -15,6 +15,14 @@ def settings(**changes):
 
 
 class DeploymentTests(unittest.TestCase):
+    def test_commands_cannot_consume_piped_installer_input(self):
+        with patch.object(rs.subprocess,'run',return_value=subprocess.CompletedProcess([],0,b'',b'')) as command:
+            rs.run(['docker','compose','pull'])
+            self.assertEqual(command.call_args.kwargs['stdin'],subprocess.DEVNULL)
+            rs.run(['docker','exec','-i','fixture'],data=b'private input')
+            self.assertIsNone(command.call_args.kwargs['stdin'])
+            self.assertEqual(command.call_args.kwargs['input'],b'private input')
+
     def test_simple_install_uses_detected_lan_without_questions(self):
         args=argparse.Namespace(mode=None,port=None,url=None,bind=None,advanced=False)
         with patch.object(rs,'primary_address',return_value='192.0.2.42'),patch.object(rs,'ask',side_effect=AssertionError('Unexpected prompt')):
