@@ -14,7 +14,7 @@ A self-hosted dashboard for the servers and services in your homelab. Built with
 - Confirmed incidents, failure thresholds, maintenance windows and certificate expiry alerts.
 - RackSmith application/container metrics and confirmed application-only restart through the Linux host manager.
 - Searchable incident history with status filters, duration/date sorting and filtered CSV reports.
-- Dark mode, configurable display timezone/clock format, fixed-header preference, UK date formatting, password-protected Docker access and encrypted stored credentials.
+- Dark-only interface, configurable display timezone/clock format, fixed-header preference, UK date formatting, password-protected Docker access and encrypted stored credentials.
 - Log Out, persistent administrator password changes, and stable release checks/installation through the Linux host manager.
 - Update progress, completion screens with release notes, and automatic update notifications every minute while the dashboard is open.
 

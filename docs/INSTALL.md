@@ -79,7 +79,7 @@ In advanced mode, choose **local**, **lan** or **proxy** when prompted:
 
 The installer generates strong credentials, writes `/opt/racksmith/.env.docker` with mode `600`, validates it, checks the host port, pulls the pinned image and waits for database/app readiness. PostgreSQL has **no published host port**. All application integrations start empty.
 
-The default application image is the published stable `1.0.16` release. Use `--image ghcr.io/kaevyx/racksmith:VERSION` for another published release, or `--image ghcr.io/kaevyx/racksmith@sha256:DIGEST` for an immutable image. See [image selection](DOCKER.md#image-selection-and-updates).
+The default application image is the published stable `1.0.17` release. Use `--image ghcr.io/kaevyx/racksmith:VERSION` for another published release, or `--image ghcr.io/kaevyx/racksmith@sha256:DIGEST` for an immutable image. See [image selection](DOCKER.md#image-selection-and-updates).
 
 Rerunning installation preserves the original URL, image, credentials and volumes. A failed startup retains configuration so it can be resumed. If containers/volumes already exist without their original environment file, installation refuses to invent replacement passwords. Restore the original file first.
 
@@ -146,7 +146,7 @@ For existing Docker installations, run the updated installer once with the origi
 cd ~
 curl -fsSL https://raw.githubusercontent.com/Kaevyx/RackSmith/main/install.sh -o racksmith-install.sh &&
 sudo bash racksmith-install.sh --advanced
-sudo racksmith update --image ghcr.io/kaevyx/racksmith:1.0.16
+sudo racksmith update --image ghcr.io/kaevyx/racksmith:1.0.17
 ```
 
 Future stable updates can then be installed from Settings → Updates. For custom directories/projects use the same installer flags as before. `sudo racksmith enable-management` can re-enable the socket/service after restoring an installation. The manager remembers the most recent job and reports an interrupted job as failed on restart; run `racksmith doctor` before retrying.
@@ -252,3 +252,5 @@ Connection restoration preserves existing links and API credentials. New associa
 Settings → Workspace → Display & Regional lets you choose the display timezone, select a 12-hour or 24-hour clock, preview the result, and enable a fixed header while scrolling. Save Workspace to apply the changes. Preferences persist in the workspace database and apply throughout timestamp displays, including monitoring history, notifications, integrations and application updates. Dates remain DD/MM/YYYY. Europe/London and 24-hour time are the defaults; timezone changes handle daylight saving automatically.
 
 Regional preferences are included in version 2 inventory JSON and are restored only when Restore Workspace & Regional Settings is selected. Older backups leave existing regional settings unchanged. CSV reports retain their explicitly labelled UTC timestamps.
+
+RackSmith uses a dark-only interface. The Fixed Header option is a rounded teal switch; select it and save the workspace to keep the header visible while scrolling. Previously saved light-theme browser preferences are cleared automatically.
