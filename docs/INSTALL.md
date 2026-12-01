@@ -79,7 +79,7 @@ In advanced mode, choose **local**, **lan** or **proxy** when prompted:
 
 The installer generates strong credentials, writes `/opt/racksmith/.env.docker` with mode `600`, validates it, checks the host port, pulls the pinned image and waits for database/app readiness. PostgreSQL has **no published host port**. All application integrations start empty.
 
-The default application image is the published stable `1.0.13` release. Use `--image ghcr.io/kaevyx/racksmith:VERSION` for another published release, or `--image ghcr.io/kaevyx/racksmith@sha256:DIGEST` for an immutable image. See [image selection](DOCKER.md#image-selection-and-updates).
+The default application image is the published stable `1.0.14` release. Use `--image ghcr.io/kaevyx/racksmith:VERSION` for another published release, or `--image ghcr.io/kaevyx/racksmith@sha256:DIGEST` for an immutable image. See [image selection](DOCKER.md#image-selection-and-updates).
 
 Rerunning installation preserves the original URL, image, credentials and volumes. A failed startup retains configuration so it can be resumed. If containers/volumes already exist without their original environment file, installation refuses to invent replacement passwords. Restore the original file first.
 
@@ -91,7 +91,7 @@ The final installer banner prints the browser URL and temporary administrator pa
 sudo grep '^APP_PASSWORD=' /opt/racksmith/.env.docker
 ```
 
-Do not paste that output into support requests. Open the chosen URL, sign in, personalise Settings → Workspace, add your servers/services, link integrations and choose automatic health checks as needed.
+Do not paste that output into support requests. Open the chosen URL and sign in. During setup, choose a new administrator password or select **Keep Temporary Password & Continue**. Skipping keeps the generated password active; you can change it later in **Settings → Account & Security**. Then personalise Settings → Workspace, add your servers/services, link integrations and choose automatic health checks as needed.
 
 ## 4. Manage the installation
 
@@ -146,7 +146,7 @@ For existing Docker installations, run the updated installer once with the origi
 cd ~
 curl -fsSL https://raw.githubusercontent.com/Kaevyx/RackSmith/main/install.sh -o racksmith-install.sh &&
 sudo bash racksmith-install.sh --advanced
-sudo racksmith update --image ghcr.io/kaevyx/racksmith:1.0.13
+sudo racksmith update --image ghcr.io/kaevyx/racksmith:1.0.14
 ```
 
 Future stable updates can then be installed from Settings → Updates. For custom directories/projects use the same installer flags as before. `sudo racksmith enable-management` can re-enable the socket/service after restoring an installation. The manager remembers the most recent job and reports an interrupted job as failed on restart; run `racksmith doctor` before retrying.
@@ -198,10 +198,10 @@ Windows/macOS users can continue using [manual Docker Compose](DOCKER.md#manual-
 
 ## First Sign-In and Guided Setup
 
-The generated `APP_PASSWORD` is your temporary administrator password. Retrieve it privately using the command printed by the installer, open your configured browser URL and sign in. New installations open setup automatically:
+The generated `APP_PASSWORD` is your temporary administrator password. Fresh interactive installs display it directly in the final completion banner. Open the displayed browser URL and sign in. New installations open setup automatically:
 
 1. Check the official stable release. With host management connected, install an available update on this screen and follow its progress and release notes.
-2. Create and confirm your own administrator password. Setup renews your session automatically, including after a managed restart, so you can continue without signing in again.
+2. Create and confirm your own administrator password, or select **Keep Temporary Password & Continue**. Your choice survives restarts. Saving a new password during setup keeps you signed in; skipping keeps the generated password active until you change it later in Account & Security.
 3. Save your workspace name and display profile; optionally upload a profile image.
 4. Add your first servers/services or continue to the dashboard. Configure their API credentials later in Connection Settings. Bundled PostgreSQL monitoring is already registered.
 

@@ -8,7 +8,7 @@ export function proxy(request:NextRequest){
   const setup=setupStatus();
   if(setup.required&&path!=='/setup'){
    const allowed=['/api/setup','/api/auth/logout','/api/account/password','/api/system/updates','/api/system/management'];
-   if(setup.passwordChanged)allowed.push('/api/workspace','/api/workspace/avatar','/api/entries');
+   if(setup.passwordChanged||setup.passwordSkipped)allowed.push('/api/workspace','/api/workspace/avatar','/api/entries');
    if(!allowed.includes(path)){if(path.startsWith('/api/'))return NextResponse.json({error:'Complete first-run setup first.'},{status:403});return NextResponse.redirect(new URL('/setup',process.env.PUBLIC_URL||request.url))}
   }
   return NextResponse.next();
