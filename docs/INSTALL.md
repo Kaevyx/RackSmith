@@ -40,19 +40,6 @@ Choose **local**, **lan** or **proxy** when prompted:
 
 **Every installation uses its own IP address or hostname. No personal LAN address is built in.** `PUBLIC_URL` is the exact browser origin including protocol and non-default port. `BIND_ADDRESS` controls the host listener, and is a different setting: `0.0.0.0` is never a browser URL.
 
-Unattended/custom examples (replace the documentation addresses with your own):
-
-```bash
-# LAN, with your own hostname and timezone
-sudo bash install-racksmith.sh --mode lan --url http://racksmith.example.net:3000 --timezone Europe/London
-
-# Proxy on the host, using HTTPS in the browser
-sudo bash install-racksmith.sh --mode proxy --url https://racksmith.example.net
-
-# Custom directory/port and available Compose package installation
-sudo bash install-racksmith.sh --directory /opt/racksmith --mode lan --port 8080 --url http://racksmith.example.net:8080 --install-compose
-```
-
 The installer generates strong credentials, writes `/opt/racksmith/.env.docker` with mode `600`, validates it, checks the host port, pulls the pinned image and waits for database/app readiness. PostgreSQL has **no published host port**. All application integrations start empty.
 
 The default application image is the published stable `1.0.5` release. Use `--image ghcr.io/kaevyx/racksmith:VERSION` for another published release, or `--image ghcr.io/kaevyx/racksmith@sha256:DIGEST` for an immutable image. See [image selection](DOCKER.md#image-selection-and-updates).
@@ -76,7 +63,6 @@ sudo racksmith status
 sudo racksmith doctor
 sudo racksmith logs
 sudo racksmith restart
-sudo racksmith configure --url https://racksmith.example.net --bind 127.0.0.1
 sudo racksmith backup
 sudo racksmith update --image ghcr.io/kaevyx/racksmith:VERSION
 sudo racksmith password-reset
@@ -130,6 +116,24 @@ sudo racksmith uninstall --confirm
 ```
 
 This removes containers and the project network. **Volumes, keys, configuration and backups stay intact.** Run installation again to resume. There is deliberately no automatic data-purge command.
+
+## Advanced Options
+
+Replace `YOUR_SERVER_IP` and `YOUR_DOMAIN` with your own values.
+
+```bash
+# LAN access
+sudo bash install-racksmith.sh --mode lan --url http://YOUR_SERVER_IP:3000
+
+# HTTPS reverse proxy
+sudo bash install-racksmith.sh --mode proxy --url https://YOUR_DOMAIN
+
+# Custom directory and local port
+sudo bash install-racksmith.sh --directory /srv/racksmith --mode local --port 8080 --url http://localhost:8080 --install-compose
+
+# Change an existing installation's browser URL
+sudo racksmith configure --url https://YOUR_DOMAIN --bind 127.0.0.1
+```
 
 ## Troubleshooting
 
