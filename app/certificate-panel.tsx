@@ -1,8 +1,10 @@
 'use client';
 import {useEffect,useState} from 'react';
-import {UK_DATE_TIME} from '@/lib/date-format';
+import {useDateFormats} from './display-preferences';
 type Certificate={id:string;name:string;kind:string;url:string;status:string;checked_at:string|null;maintenance_until:string|null;verification:string|null;expires_at:string|null;issuer:string|null;last_verified_at:string|null;days_remaining:number|null};
 export default function CertificatePanel({onEntry,compact=false}:{onEntry:(id:string)=>void;compact?:boolean}){
+ const {UK_DATE_TIME}=useDateFormats();
+
  const [items,setItems]=useState<Certificate[]>([]),[error,setError]=useState(''),[loading,setLoading]=useState(true),[query,setQuery]=useState(''),[filter,setFilter]=useState('all');
  useEffect(()=>{let active=true;async function load(){try{const r=await fetch('/api/monitoring/certificates',{cache:'no-store'}),d=await r.json();if(!r.ok)throw Error(d.error);if(active){setItems(d.certificates);setError('')}}catch(e){if(active)setError((e as Error).message)}finally{if(active)setLoading(false)}}void load();const timer=setInterval(()=>void load(),15000);return()=>{active=false;clearInterval(timer)}},[]);
  const needs=(c:Certificate)=>c.verification==='fail'||c.days_remaining===null||c.days_remaining<=30;

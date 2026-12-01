@@ -1,12 +1,14 @@
 'use client';
 import {fetchPostgresMonitoring} from '@/lib/postgres-monitor-client';
-import {UK_DATE_TIME} from '@/lib/date-format';
+import {useDateFormats} from './display-preferences';
 import {useEffect,useState} from 'react';
 import {Database,RefreshCw} from 'lucide-react';
 type Row=Record<string,any>;
 const bytes=(value:unknown)=>{const n=Number(value);return Number.isFinite(n)?n>=1024**3?`${(n/1024**3).toFixed(2)} GB`:`${(n/1024**2).toFixed(1)} MB`:'—'};
 function Table({rows,columns}:{rows:Row[];columns:{key:string;label:string;format?:(v:any)=>string}[]}){return <div className="monitor-table-wrap"><table className="monitor-table"><thead><tr>{columns.map(c=><th key={c.key}>{c.label}</th>)}</tr></thead><tbody>{rows.map((r,i)=><tr key={i}>{columns.map(c=><td key={c.key}>{c.format?c.format(r[c.key]):Array.isArray(r[c.key])?r[c.key].join(', '):String(r[c.key]??'—')}</td>)}</tr>)}{!rows.length&&<tr><td colSpan={columns.length}>No records reported.</td></tr>}</tbody></table></div>}
 export default function PostgresPanel({onSettings}:{onSettings:()=>void}){
+ const {UK_DATE_TIME}=useDateFormats();
+
  const [data,setData]=useState<Row|null>(null),[busy,setBusy]=useState(true),[error,setError]=useState(''),[queryText,setQueryText]=useState(false);
  async function load(include=false,refresh=false){setBusy(true);setError('');try{let d;if(include){const r=await fetch('/api/postgres',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({includeQueryText:true})});d=await r.json();if(!r.ok)throw Error(d.error)}else d=await fetchPostgresMonitoring(refresh);setData(d)}catch(e){setError((e as Error).message);setData(null)}finally{setBusy(false)}}useEffect(()=>{void load();const timer=setInterval(()=>{if(document.visibilityState==='visible'&&!queryText)void load()},30000);return()=>clearInterval(timer)},[queryText]);
 

@@ -1,8 +1,10 @@
 'use client';
 import {useState} from 'react';
 import type {Entry} from '@/lib/types';
-import {UK_DATE_TIME} from '@/lib/date-format';
+import {useDateFormats} from './display-preferences';
 export default function AlertPolicy({entry,onSaved}:{entry:Entry;onSaved:()=>Promise<void>}){
+ const {UK_DATE_TIME}=useDateFormats();
+
  const [threshold,setThreshold]=useState(entry.failure_threshold||3),[minutes,setMinutes]=useState('keep'),[busy,setBusy]=useState(false),[error,setError]=useState(''),[message,setMessage]=useState('');
  const maintenance=!!entry.maintenance_until&&new Date(entry.maintenance_until)>new Date();
  async function save(e:React.FormEvent){e.preventDefault();setBusy(true);setError('');setMessage('');try{const r=await fetch('/api/monitoring/policy',{method:'PATCH',headers:{'Content-Type':'application/json'},body:JSON.stringify({id:entry.id,failureThreshold:threshold,...(minutes==='keep'?{}:{maintenanceMinutes:Number(minutes)})})}),d=await r.json();if(!r.ok)throw Error(d.error);setMinutes('keep');setMessage('Alert policy saved.');await onSaved()}catch(e){setError((e as Error).message)}finally{setBusy(false)}}

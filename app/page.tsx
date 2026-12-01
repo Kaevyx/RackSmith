@@ -2,7 +2,7 @@
 import packageInfo from '../package.json';
 import AppFooter from './app-footer';
 import {displayLabel} from '@/lib/display-text';
-import {UK_DATE_TIME,UK_SHORT_TIME} from '@/lib/date-format';
+import {useDateFormats} from './display-preferences';
 import {useEffect,useState,useRef} from 'react';
 import {Activity,ArrowUpRight,Box,ChevronRight,Database,Globe,HardDrive,Layers,LayoutDashboard,Network,Plus,RefreshCw,Search,Server,Settings,Shield,Star,Copy,Pencil,Trash2,X,Zap} from 'lucide-react';
 import type {Entry} from '@/lib/types';
@@ -34,12 +34,15 @@ import CertificatePanel from './certificate-panel';
 import InventoryControls,{defaults,readPreferences,type InventoryPreferences} from './inventory-controls';
 const templates=[{type:'Technitium DNS',description:'DNS queries & hostname diagnostics',color:'#7a9fff',icon:Network},{type:'Docker',description:'Containers & applications',color:'#4895ef',icon:Box},{type:'n8n',description:'Workflow automation',color:'#ed836f',icon:Zap},{type:'UniFi',description:'Network management',color:'#56a6ff',icon:Network},{type:'Proxmox',description:'Virtualization platform',color:'#ee9a42',icon:Layers},{type:'Nginx Proxy Manager',description:'Reverse proxy & SSL',color:'#66bc8a',icon:Globe},{type:'NetBird',description:'Secure mesh networking',color:'#ab96e9',icon:Shield},{type:'PostgreSQL',description:'Database performance',color:'#80b5e6',icon:Database},{type:'TrueNAS',description:'Storage & system health',color:'#6fd2d7',icon:HardDrive},{type:'Custom',description:'Any HTTP service',color:'#8b9aad',icon:Server}];
 export default function Home(){
+ const {UK_DATE_TIME,UK_SHORT_TIME}=useDateFormats();
+
  const updates=useUpdateAvailability();
  function openUpdates(){updates.markViewed();setSettingsTarget(null);setSettingsSection('updates');setTab('Settings')}
  const [settingsSection,setSettingsSection]=useState('workspace');
  const [settingsTarget,setSettingsTarget]=useState<string|null>(null);
  function openSettings(id:string|null=null){setSettingsTarget(id);setSettingsSection(id?'connections':'workspace');setTab('Settings')}
  const [workspace,setWorkspace]=useState(defaultWorkspace);
+ useEffect(()=>{window.dispatchEvent(new CustomEvent('racksmith-display-preferences',{detail:workspace}))},[workspace]);
  useEffect(()=>{fetch('/api/workspace',{cache:'no-store'}).then(async r=>{if(r.ok)setWorkspace(await r.json())}).catch(()=>{})},[]);
  const [items,setItems]=useState<Entry[]>([]),[connected,setConnected]=useState<boolean|null>(null),[tab,setTab]=useState('Overview'),[search,setSearch]=useState(''),[filter,setFilter]=useState('All Statuses'),[modal,setModal]=useState(false),[kind,setKind]=useState<'service'|'server'>('service'),[selected,setSelected]=useState('Docker'),[busy,setBusy]=useState(false),[saving,setSaving]=useState(false),[error,setError]=useState(''),[loading,setLoading]=useState(true);
  const [preferences,setPreferences]=useState<InventoryPreferences>(defaults);

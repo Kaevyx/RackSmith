@@ -1,11 +1,13 @@
 'use client';
-import {UK_DATE_TIME} from '@/lib/date-format';
+import {useDateFormats} from './display-preferences';
 import {useEffect,useRef,useState} from 'react';
 import {createPortal} from 'react-dom';
 import {Download,Bell,CheckCheck,CheckCircle2,ChevronRight,TriangleAlert,X} from 'lucide-react';
 import type {ReleaseInfo} from '@/lib/update-types';
 import {eventTitle,eventDescription,newHealthEvents,type HealthEvent} from '@/lib/notification-events';
 export default function Notifications({onOpen,refreshKey,update,updateUnread=false,onUpdates,onUpdateRead}:{onOpen:(id:string)=>void;refreshKey:unknown;update?:ReleaseInfo|null;updateUnread?:boolean;onUpdates?:()=>void;onUpdateRead?:()=>void}){
+ const {UK_DATE_TIME}=useDateFormats();
+
  const [events,setEvents]=useState<HealthEvent[]>([]),[read,setRead]=useState<Set<string>>(new Set()),[open,setOpen]=useState(false),[toasts,setToasts]=useState<HealthEvent[]>([]),[toastEnabled,setToastEnabled]=useState(true),[error,setError]=useState(''),[loading,setLoading]=useState(true),[filter,setFilter]=useState('all');
  const toastSince=useRef(Date.now());
  const wrapper=useRef<HTMLDivElement>(null),closeButton=useRef<HTMLButtonElement>(null),bell=useRef<HTMLButtonElement>(null),seen=useRef(new Set<string>()),readRef=useRef(new Set<string>()),initialized=useRef(false),enabled=useRef(true),refresh=useRef<()=>void>(()=>{}),timers=useRef(new Map<string,ReturnType<typeof setTimeout>>());

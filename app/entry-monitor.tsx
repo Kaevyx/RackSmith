@@ -1,12 +1,14 @@
 'use client';
 import {displayLabel} from '@/lib/display-text';
-import {UK_DATE_TIME} from '@/lib/date-format';
+import {useDateFormats} from './display-preferences';
 import {useEffect,useState} from 'react';
 import {X,RefreshCw} from 'lucide-react';
 import type {Entry} from '@/lib/types';
 import CheckDiagnostics,{type Diagnostics} from './check-diagnostics';
 type Check={diagnostics?:Diagnostics|null;status:string;latency:number|null;http_status:number|null;error:string|null;checked_at:string;url:string};
 export default function EntryMonitor({entry,onClose,inline=false,showSummary=true}:{entry:Entry;onClose:()=>void;inline?:boolean;showSummary?:boolean}){
+ const {UK_DATE_TIME}=useDateFormats();
+
  const [checks,setChecks]=useState<Check[]>([]),[busy,setBusy]=useState(true),[error,setError]=useState('');
  async function load(){setBusy(true);setError('');try{const r=await fetch(`/api/monitoring?id=${entry.id}`);const d=await r.json();if(!r.ok)throw Error(d.error);setChecks(d.checks)}catch(e){setError((e as Error).message)}finally{setBusy(false)}}
  useEffect(()=>{void load();const escape=(e:KeyboardEvent)=>{if(!inline&&e.key==='Escape')onClose()};document.addEventListener('keydown',escape);return()=>document.removeEventListener('keydown',escape)},[entry.id,entry.checkedAt]);

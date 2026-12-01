@@ -1,12 +1,14 @@
 'use client';
 import {displayLabel} from '@/lib/display-text';
-import {UK_DATE_TIME} from '@/lib/date-format';
+import {useDateFormats} from './display-preferences';
 import {useEffect,useState} from 'react';
 import {Network,RefreshCw,Users,Wifi,Activity} from 'lucide-react';
 import UnifiExplorer from './unifi-explorer';
 type Site={id:string;name:string};type Device={id:string;name?:string;model?:string;state?:string;ipAddress?:string;firmwareVersion?:string;firmwareUpdatable?:boolean};type Client={id:string;name?:string;type?:string;ipAddress?:string;macAddress?:string};
 type Snapshot={configured:boolean;sites:Site[];siteId:string;devices:Device[];clients:Client[];checkedAt?:string};
 export default function UnifiPanel({onSettings}:{onSettings:()=>void}){
+ const {UK_DATE_TIME}=useDateFormats();
+
  const [snapshot,setSnapshot]=useState<Snapshot|null>(null),[busy,setBusy]=useState(true),[error,setError]=useState(''),[search,setSearch]=useState(''),[device,setDevice]=useState<Device|null>(null),[stats,setStats]=useState<Record<string,number>|null>(null),[statsError,setStatsError]=useState(''),[statsBusy,setStatsBusy]=useState(false);
  async function load(siteId=''){setBusy(true);setError('');setDevice(null);try{const r=await fetch('/api/unifi'+(siteId?'?siteId='+encodeURIComponent(siteId):''),{cache:'no-store'}),d=await r.json();if(!r.ok)throw Error(d.error);setSnapshot(d)}catch(e){setError((e as Error).message);setSnapshot(null)}finally{setBusy(false)}}useEffect(()=>{void load()},[]);
  async function inspect(d:Device){setDevice(d);setStats(null);setStatsError('');setStatsBusy(true);try{const r=await fetch(`/api/unifi/device?${new URLSearchParams({siteId:snapshot!.siteId,deviceId:d.id})}`,{cache:'no-store'}),v=await r.json();if(!r.ok)throw Error(v.error);setStats(v.stats)}catch(e){setStatsError((e as Error).message)}finally{setStatsBusy(false)}}

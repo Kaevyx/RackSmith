@@ -1,5 +1,5 @@
 'use client';
-import {UK_DATE_TIME} from '@/lib/date-format';
+import {useDateFormats} from './display-preferences';
 import {useEffect,useState} from 'react';
 import {RefreshCw,Server,Layers,HardDrive} from 'lucide-react';
 import GuestPower from './guest-power';
@@ -10,6 +10,8 @@ const statusLabel=(value?:string)=>(value||'unknown').replace(/(^|[ _-])([a-z])/
 const bytes=(n?:number)=>n===undefined?'—':n>=1024**3?`${(n/1024**3).toFixed(1)} GB`:`${(n/1024**2).toFixed(0)} MB`;
 function Meter({label,used,total}:{label:string;used?:number;total?:number}){const percent=used!==undefined&&total?Math.min(100,Math.max(0,used/total*100)):null;return <div className="resource-meter"><div><span>{label}</span><b>{percent===null?'Unavailable':`${percent.toFixed(1)}%`}</b></div><progress max={100} value={percent??0}/><small>{bytes(used)} / {bytes(total)}</small></div>}
 export default function ProxmoxPanel(){
+ const {UK_DATE_TIME}=useDateFormats();
+
  const [filters,setFilters]=useState(defaultGuestFilters);
  const [resources,setResources]=useState<Resource[]>([]),[configured,setConfigured]=useState(false),[busy,setBusy]=useState(true),[error,setError]=useState(''),[time,setTime]=useState('');
  async function load(silent=false){if(!silent)setBusy(true);setError('');try{const r=await fetch('/api/proxmox',{cache:'no-store'});const d=await r.json();setConfigured(d.configured);if(!r.ok)throw Error(d.error);setResources(d.resources||[]);setTime(d.checkedAt||'')}catch(e){setError((e as Error).message)}finally{setBusy(false)}}

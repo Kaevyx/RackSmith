@@ -1,6 +1,6 @@
 {
   "name": "racksmith",
-  "version": "1.0.15",
+  "version": "1.0.16",
   "private": true,
   "scripts": {
     "dev": "node scripts/local-server.mjs dev",

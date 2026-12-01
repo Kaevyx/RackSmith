@@ -79,7 +79,7 @@ In advanced mode, choose **local**, **lan** or **proxy** when prompted:
 
 The installer generates strong credentials, writes `/opt/racksmith/.env.docker` with mode `600`, validates it, checks the host port, pulls the pinned image and waits for database/app readiness. PostgreSQL has **no published host port**. All application integrations start empty.
 
-The default application image is the published stable `1.0.15` release. Use `--image ghcr.io/kaevyx/racksmith:VERSION` for another published release, or `--image ghcr.io/kaevyx/racksmith@sha256:DIGEST` for an immutable image. See [image selection](DOCKER.md#image-selection-and-updates).
+The default application image is the published stable `1.0.16` release. Use `--image ghcr.io/kaevyx/racksmith:VERSION` for another published release, or `--image ghcr.io/kaevyx/racksmith@sha256:DIGEST` for an immutable image. See [image selection](DOCKER.md#image-selection-and-updates).
 
 Rerunning installation preserves the original URL, image, credentials and volumes. A failed startup retains configuration so it can be resumed. If containers/volumes already exist without their original environment file, installation refuses to invent replacement passwords. Restore the original file first.
 
@@ -146,7 +146,7 @@ For existing Docker installations, run the updated installer once with the origi
 cd ~
 curl -fsSL https://raw.githubusercontent.com/Kaevyx/RackSmith/main/install.sh -o racksmith-install.sh &&
 sudo bash racksmith-install.sh --advanced
-sudo racksmith update --image ghcr.io/kaevyx/racksmith:1.0.15
+sudo racksmith update --image ghcr.io/kaevyx/racksmith:1.0.16
 ```
 
 Future stable updates can then be installed from Settings → Updates. For custom directories/projects use the same installer flags as before. `sudo racksmith enable-management` can re-enable the socket/service after restoring an installation. The manager remembers the most recent job and reports an interrupted job as failed on restart; run `racksmith doctor` before retrying.
@@ -238,3 +238,17 @@ Settings → System & Container shows actual application uptime, CPU/memory, Jav
 **Restart RackSmith** requires confirmation and the current administrator password. It restarts only the application container, verifies health and reconnects while preserving your sign-in. PostgreSQL and your other servers/services are not restarted. Docker’s restart count is not a full manual restart history.
 
 After updating RackSmith, rerun the Linux installer once to upgrade the host manager and enable these controls. Existing settings/data are preserved. An older manager or manual/native installation shows application metrics and explains why Docker controls are unavailable. No Docker socket is mounted in the app.
+
+## Inventory JSON Export & Import
+
+Settings → Backup & Restore → **Export All Inventory** exports every saved server and service across all platforms, regardless of current filters. Version 2 includes IDs, names, platforms, URLs, hosts, descriptions, favourites, check schedules, alert thresholds, maintenance end times, workspace identity and connection-template associations. You can include this browser’s dashboard widget order/visibility. Limits are 20,000 records and 20 MB; exports are rejected rather than silently truncated.
+
+Choose a version 1 or 2 JSON backup to see server/service counts and a searchable plan showing which records will be added, updated or kept. Existing records are kept by default. Updating matching records, replacing workspace identity and restoring the browser layout require explicit selection. Separate saved records sharing a console URL remain separate. Repeat imports match saved IDs or equivalent inventory details without creating additional duplicates.
+
+Connection restoration preserves existing links and API credentials. New associations may require credentials in Connection Settings. JSON does not include API secrets, administrator passwords, profile images, monitoring history or live devices discovered through integrations. This flow covers saved RackSmith inventory first. For the full database, history and encryption keys, use `sudo racksmith backup` on the Docker host. All database changes within an import are transactional; a failed import is rolled back.
+
+## Display & Regional Preferences
+
+Settings → Workspace → Display & Regional lets you choose the display timezone, select a 12-hour or 24-hour clock, preview the result, and enable a fixed header while scrolling. Save Workspace to apply the changes. Preferences persist in the workspace database and apply throughout timestamp displays, including monitoring history, notifications, integrations and application updates. Dates remain DD/MM/YYYY. Europe/London and 24-hour time are the defaults; timezone changes handle daylight saving automatically.
+
+Regional preferences are included in version 2 inventory JSON and are restored only when Restore Workspace & Regional Settings is selected. Older backups leave existing regional settings unchanged. CSV reports retain their explicitly labelled UTC timestamps.

@@ -1,12 +1,14 @@
 'use client';
 import {displayLabel} from '@/lib/display-text';
-import {UK_DATE_TIME} from '@/lib/date-format';
+import {useDateFormats} from './display-preferences';
 import {useEffect,useState} from 'react';
 import {Activity,ArrowRight,CheckCircle2,Settings2,TriangleAlert} from 'lucide-react';
 import type {Entry} from '@/lib/types';
 import {defaultThresholds,monitoringIssues,type Thresholds} from '@/lib/monitoring-issues';
 type Event={id:string;entry_id:string;name:string;status:string;previous:string|null;error:string|null;latency:number|null;http_status:number|null;checked_at:string};
 export default function MonitoringInsights({items,onEntry}:{items:Entry[];onEntry:(id:string)=>void}){
+ const {UK_DATE_TIME}=useDateFormats();
+
  const [thresholds,setThresholds]=useState(defaultThresholds),[now,setNow]=useState<number|null>(null),[configure,setConfigure]=useState(false),[events,setEvents]=useState<Event[]>([]),[error,setError]=useState(''),[loading,setLoading]=useState(true),[showAll,setShowAll]=useState(false);
  useEffect(()=>{setNow(Date.now());try{const v=JSON.parse(localStorage.getItem('homelab-thresholds')||'null');if(v&&Number.isInteger(v.slowMs)&&v.slowMs>=50&&v.slowMs<=60000&&Number.isInteger(v.staleMinutes)&&v.staleMinutes>=1&&v.staleMinutes<=1440)setThresholds(v)}catch{}const timer=setInterval(()=>setNow(Date.now()),30000);return()=>clearInterval(timer)},[]);
  useEffect(()=>{let active=true;setLoading(true);setError('');fetch('/api/monitoring/activity',{cache:'no-store'}).then(async r=>{const d=await r.json();if(!r.ok)throw Error(d.error);if(active)setEvents(d.events)}).catch(e=>{if(active)setError(e.message)}).finally(()=>{if(active)setLoading(false)});return()=>{active=false}},[items]);

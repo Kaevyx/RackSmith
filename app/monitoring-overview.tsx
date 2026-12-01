@@ -1,6 +1,6 @@
 'use client';
 import {displayLabel} from '@/lib/display-text';
-import {UK_DATE_TIME} from '@/lib/date-format';
+import {useDateFormats} from './display-preferences';
 import {useState} from 'react';
 import {Activity,ArrowRight,Box,RefreshCw,Search,Server} from 'lucide-react';
 import type {Entry} from '@/lib/types';
@@ -9,6 +9,8 @@ import {integrationTarget} from './endpoint-overview';
 import MonitoringInsights from './monitoring-insights';
 import ScheduleBadge from './schedule-badge';
 export default function MonitoringOverview({items,summaries,connections,onSelect,onSettings,onCheck,busy,connected,loading}:{items:Entry[];summaries:MonitoringSummary[];connections:MonitoringConnection[];onSelect:(id:string|null)=>void;onSettings:(id?:string)=>void;onCheck:(id?:string)=>Promise<void>;busy:boolean;connected:boolean;loading:boolean}){
+ const {UK_DATE_TIME}=useDateFormats();
+
  const [search,setSearch]=useState(''),[kind,setKind]=useState('all'),[status,setStatus]=useState('all'),[sort,setSort]=useState('attention'),[section,setSection]=useState('endpoints');
  const linked=connections.filter(c=>c.entryId),latest=items.filter(x=>x.checkedAt).map(x=>new Date(x.checkedAt!).getTime()).sort((a,b)=>b-a)[0];
  const shown=items.filter(x=>(kind==='all'||x.kind===kind)&&(status==='all'||x.status===status)&&`${x.name} ${x.type} ${x.host} ${x.url}`.toLowerCase().includes(search.trim().toLowerCase())).sort((a,b)=>{if(sort==='attention'){const rank={offline:0,unknown:1,online:2};return rank[a.status]-rank[b.status]||a.name.localeCompare(b.name)}if(sort==='latency')return (b.latency??-1)-(a.latency??-1)||a.name.localeCompare(b.name);if(sort==='checked')return new Date(b.checkedAt||0).getTime()-new Date(a.checkedAt||0).getTime();return a.name.localeCompare(b.name)});

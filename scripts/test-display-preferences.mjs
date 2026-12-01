@@ -1,0 +1,10 @@
+import assert from 'node:assert/strict';
+import {defaultDisplayPreferences,validTimeZone,normalizeDisplayPreferences,displayDateFormats} from '../lib/display-preferences.mjs';
+assert.equal(validTimeZone('Europe/London'),true);assert.equal(validTimeZone('America/New_York'),true);assert.equal(validTimeZone('UTC'),true);assert.equal(validTimeZone('Invalid/Zone'),false);assert.equal(validTimeZone(null),false);
+assert.deepEqual(normalizeDisplayPreferences(),defaultDisplayPreferences);assert.deepEqual(normalizeDisplayPreferences(null),defaultDisplayPreferences);assert.deepEqual(normalizeDisplayPreferences({timeZone:'invalid',timeFormat:'other',fixedHeader:'true'}),defaultDisplayPreferences);
+const instant=new Date('2026-07-01T12:00:00Z');
+assert.equal(instant.toLocaleString('en-GB',displayDateFormats().UK_DATE_TIME),'01/07/2026, 13:00:00');
+assert.equal(new Date('2026-12-01T12:00:00Z').toLocaleString('en-GB',displayDateFormats().UK_DATE_TIME),'01/12/2026, 12:00:00');
+const ny=displayDateFormats({timeZone:'America/New_York',timeFormat:'12h'});assert.match(instant.toLocaleString('en-GB',ny.UK_DATE_TIME),/01\/07\/2026, 08:00:00 am/i);assert.equal(ny.UK_SHORT_TIME.hour12,true);
+const utc=displayDateFormats({timeZone:'UTC',timeFormat:'24h'});assert.equal(instant.toLocaleTimeString('en-GB',utc.UK_TIME),'12:00:00');assert.equal(normalizeDisplayPreferences({fixedHeader:true}).fixedHeader,true);
+console.log('Display preferences: London defaults, valid IANA zones, invalid input fallback, DST, 12/24-hour format, UTC and fixed-header settings passed.');

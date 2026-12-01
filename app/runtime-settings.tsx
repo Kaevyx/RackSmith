@@ -2,7 +2,7 @@
 import {useEffect,useRef,useState} from 'react';
 import {Activity,Box,CheckCircle2,RefreshCw,RotateCw,X} from 'lucide-react';
 import {displayLabel} from '@/lib/display-text';
-import {UK_DATE_TIME} from '@/lib/date-format';
+import {useDateFormats} from './display-preferences';
 import type {ContainerRuntime,ManagementStatus} from '@/lib/host-manager';
 type Runtime={version:string;mode:string;uptimeSeconds:number;nodeVersion:string;startedAt:string;processMemoryBytes:number;heapUsedBytes:number;heapTotalBytes:number;cpuPercent:number|null;containerMemoryBytes:number|null;containerMemoryLimitBytes:number|null;checkedAt:string;databaseHealthy:boolean;management:ManagementStatus;container:ContainerRuntime|null};
 function bytes(value:number|null){return value===null?'Unavailable':value>=1024**3?`${(value/1024**3).toFixed(2)} GB`:`${(value/1024**2).toFixed(1)} MB`}
@@ -14,7 +14,6 @@ function uptime(seconds:number){
  if(minutes<1440)return `${unit(Math.floor(minutes/60),'Hour')} ${unit(minutes%60,'Minute')}`;
  return `${unit(Math.floor(minutes/1440),'Day')} ${unit(Math.floor(minutes%1440/60),'Hour')}`;
 }
-function date(value:string|null){return value&&Number.isFinite(Date.parse(value))?new Date(value).toLocaleString('en-GB',UK_DATE_TIME):'Unavailable'}
 function RestartConfirm({onCancel,onAccepted}:{onCancel:()=>void;onAccepted:(id:string)=>void}){
  const dialog=useRef<HTMLDialogElement>(null),[busy,setBusy]=useState(false),[error,setError]=useState('');
  useEffect(()=>{const previous=document.activeElement as HTMLElement|null;dialog.current?.showModal();return()=>{dialog.current?.close();previous?.focus()}},[]);
@@ -22,6 +21,9 @@ function RestartConfirm({onCancel,onAccepted}:{onCancel:()=>void;onAccepted:(id:
  return <dialog ref={dialog} className="runtime-confirm" aria-labelledby="runtime-restart-title" onCancel={event=>{event.preventDefault();if(!busy)onCancel()}}><button className="close" aria-label="Cancel restart" disabled={busy} onClick={onCancel}><X size={18}/></button><RotateCw size={28}/><h2 id="runtime-restart-title">Restart RackSmith?</h2><p>The dashboard will briefly disconnect while the application container restarts. PostgreSQL and your other servers and services stay running. You’ll remain signed in.</p><form onSubmit={submit}><label>Current Administrator Password<input name="password" type="password" required autoComplete="current-password" disabled={busy}/></label>{error&&<p className="error" role="alert">{error}</p>}<div className="modal-actions"><button type="button" className="secondary" disabled={busy} onClick={onCancel}>Cancel</button><button className="primary" disabled={busy}>{busy?'Submitting…':'Confirm Restart'}</button></div></form></dialog>;
 }
 export default function RuntimeSettings(){
+ const {UK_DATE_TIME}=useDateFormats();
+
+ function date(value:string|null){return value&&Number.isFinite(Date.parse(value))?new Date(value).toLocaleString('en-GB',UK_DATE_TIME):'Unavailable'}
  const [data,setData]=useState<Runtime|null>(null),[error,setError]=useState(''),[confirm,setConfirm]=useState(false),[restarting,setRestarting]=useState(false),[message,setMessage]=useState(''),[refreshing,setRefreshing]=useState(false);
  const pending=useRef<{id:string;at:number}|null>(null),refresh=useRef<()=>void>(()=>{});
  useEffect(()=>{

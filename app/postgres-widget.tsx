@@ -2,8 +2,10 @@
 import {useCallback,useEffect,useRef,useState} from 'react';
 import {Database,RefreshCw,ArrowUpRight} from 'lucide-react';
 import {fetchPostgresMonitoring} from '@/lib/postgres-monitor-client';
-import {UK_DATE_TIME} from '@/lib/date-format';
+import {useDateFormats} from './display-preferences';
 export default function PostgresWidget({inventoryKey,onOpen,onSettings}:{inventoryKey:string;onOpen:()=>void;onSettings:()=>void}){
+ const {UK_DATE_TIME}=useDateFormats();
+
  const [data,setData]=useState<any>(null),[error,setError]=useState(''),[busy,setBusy]=useState(true);const running=useRef(false);
  const load=useCallback(async(refresh=false)=>{if(running.current)return;running.current=true;setBusy(true);try{setData(await fetchPostgresMonitoring(refresh));setError('')}catch(e){setData(null);setError((e as Error).message)}finally{running.current=false;setBusy(false)}},[]);
  useEffect(()=>{void load();const timer=setInterval(()=>{if(document.visibilityState==='visible')void load()},30000);return()=>clearInterval(timer)},[load,inventoryKey]);

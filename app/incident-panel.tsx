@@ -2,9 +2,11 @@
 import {useEffect,useState} from 'react';
 import {Download,Search} from 'lucide-react';
 import {incidentStatus,selectIncidents,incidentCsv} from '@/lib/incident-report.mjs';
-import {UK_DATE_TIME} from '@/lib/date-format';
+import {useDateFormats} from './display-preferences';
 type Incident={id:string;entry_id:string;name:string;started_at:string;confirmed_at:string;resolved_at:string|null;cause:string;last_error:string;resolution:string|null;duration_seconds:number};
 export default function IncidentPanel({entryId,onEntry}:{entryId?:string;onEntry?:(id:string)=>void}){
+ const {UK_DATE_TIME}=useDateFormats();
+
  const [items,setItems]=useState<Incident[]>([]),[error,setError]=useState(''),[loading,setLoading]=useState(true),[filter,setFilter]=useState('all'),[expanded,setExpanded]=useState(false),[query,setQuery]=useState(''),[sort,setSort]=useState('newest');
  useEffect(()=>{let active=true;async function load(){try{const r=await fetch('/api/monitoring/incidents'+(entryId?`?id=${entryId}`:''),{cache:'no-store'}),d=await r.json();if(!r.ok)throw Error(d.error);if(active){setItems(d.incidents);setError('')}}catch(e){if(active)setError((e as Error).message)}finally{if(active)setLoading(false)}}void load();const timer=setInterval(()=>void load(),10000);return()=>{active=false;clearInterval(timer)}},[entryId]);
  const shown=selectIncidents(items,{query,status:filter,sort}),open=items.filter(i=>!i.resolved_at).length;

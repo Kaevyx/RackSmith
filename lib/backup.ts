@@ -1,5 +1,16 @@
 import {scheduleFields} from '@/lib/check-schedule';
 import {z} from 'zod';
-export const backupEntry=z.object({...scheduleFields,name:z.string().trim().min(1).max(100),kind:z.enum(['server','service']),type:z.string().min(1).max(50),url:z.url().refine(v=>['http:','https:'].includes(new URL(v).protocol),'Only HTTP and HTTPS URLs are allowed'),host:z.string().max(100).default(''),description:z.string().max(500).default(''),favorite:z.boolean().default(false)});
-export const backupSchema=z.object({version:z.literal(1),entries:z.array(backupEntry).max(500)});
+import {validTimeZone} from '@/lib/display-preferences.mjs';
+export const BACKUP_MAX_BYTES=20*1024*1024;
+export const BACKUP_MAX_ENTRIES=20000;
+export const backupEntry=z.object({...scheduleFields,id:z.uuid().optional(),name:z.string().trim().min(1).max(100),kind:z.enum(['server','service']),type:z.string().min(1).max(50),url:z.url().refine(v=>['http:','https:'].includes(new URL(v).protocol),'Only HTTP and HTTPS URLs are allowed'),host:z.string().max(100).default(''),description:z.string().max(500).default(''),favorite:z.boolean().default(false),failureThreshold:z.number().int().min(1).max(10).optional(),maintenanceUntil:z.iso.datetime({offset:true}).nullable().optional()});
+const entries=z.array(backupEntry).max(BACKUP_MAX_ENTRIES).superRefine((items,context)=>{const ids=new Set<string>();items.forEach((item,index)=>{if(item.id&&ids.has(item.id))context.addIssue({code:'custom',message:'Duplicate entry ID.',path:[index,'id']});if(item.id)ids.add(item.id)})});
+export const workspaceBackup=z.object({name:z.string().trim().min(1).max(60),description:z.string().max(120),displayName:z.string().trim().min(1).max(60),profileSubtitle:z.string().max(120),timeZone:z.string().refine(validTimeZone).optional(),timeFormat:z.enum(['12h','24h']).optional(),fixedHeader:z.boolean().optional()});
+const template=z.enum(['proxmox','unifi','postgres','truenas','technitium']);
+const connection=z.object({template,entryId:z.uuid()});
+const widget=z.enum(['favorites','health','postgres','watchlist','insights','incidents','certificates','stats','inventory','catalog']);
+export const backupV2=z.object({version:z.literal(2),application:z.literal('RackSmith').default('RackSmith'),exportedAt:z.iso.datetime({offset:true}).optional(),entries,workspace:workspaceBackup.optional(),connections:z.array(connection).max(5).default([]),dashboard:z.object({order:z.array(widget).max(10),hidden:z.array(widget).max(10)}).optional()}).superRefine((backup,context)=>{const ids=new Set(backup.entries.map(x=>x.id));const templates=new Set<string>();backup.connections.forEach((link,index)=>{if(!ids.has(link.entryId))context.addIssue({code:'custom',message:'Connection references a missing entry.',path:['connections',index]});if(templates.has(link.template))context.addIssue({code:'custom',message:'Duplicate connection template.',path:['connections',index]});templates.add(link.template)})});
+export const backupSchema=z.union([z.object({version:z.literal(1),entries}),backupV2]);
+export const importOptions=z.object({updateExisting:z.boolean().default(false),restoreWorkspace:z.boolean().default(false),restoreLinks:z.boolean().default(true)});
 export type Backup=z.infer<typeof backupSchema>;
+export type BackupV2=z.infer<typeof backupV2>;

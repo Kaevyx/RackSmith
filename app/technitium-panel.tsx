@@ -1,11 +1,13 @@
 'use client';
 import {useEffect,useState} from 'react';
 import {RefreshCw,Settings} from 'lucide-react';
-import {UK_DATE_TIME} from '@/lib/date-format';
+import {useDateFormats} from './display-preferences';
 type Top={name:string;domain?:string;hits:number};
 type Snapshot={configured:boolean;checkedAt?:string;stats?:Record<string,number>;topClients?:Top[];topDomains?:Top[];topBlockedDomains?:Top[];mainChartData?:{labels:string[];datasets:{label:string;data:number[]}[]}};
 type Result={hostname:string;checkedAt:string;latency:number;system:{addresses:string[];error:string|null};technitium:{addresses:string[];aError:string|null;aaaaError:string|null}};
 export default function TechnitiumPanel({onSettings}:{onSettings:()=>void}){
+ const {UK_DATE_TIME}=useDateFormats();
+
  const [data,setData]=useState<Snapshot|null>(null),[period,setPeriod]=useState('LastHour'),[busy,setBusy]=useState(false),[error,setError]=useState(''),[results,setResults]=useState<Result[]>([]),[dnsBusy,setDnsBusy]=useState(false),[dnsError,setDnsError]=useState(''),[hostname,setHostname]=useState(''),[server,setServer]=useState(''),[filter,setFilter]=useState('');
  async function load(){setBusy(true);setError('');try{const r=await fetch(`/api/technitium?period=${period}`,{cache:'no-store'}),d=await r.json();if(!r.ok)throw Error(d.error);setData(d)}catch(e){setError((e as Error).message)}finally{setBusy(false)}}
  useEffect(()=>{void load()},[period]);

@@ -1,6 +1,6 @@
 'use client';
 import {displayLabel} from '@/lib/display-text';
-import {UK_TIME} from '@/lib/date-format';
+import {useDateFormats} from './display-preferences';
 import {useEffect,useState} from 'react';
 import {Activity,ArrowLeft,ArrowRight,ArrowUpRight,Box,Layers,RefreshCw,Search,Server,Pencil} from 'lucide-react';
 import type {Entry} from '@/lib/types';
@@ -19,6 +19,8 @@ import CertificatePanel from './certificate-panel';
 type Summary={id:string;samples:number;successful:number;average:number|null;http_status:number|null};
 type Resource={id:string;type:string;status?:string;cpu?:number;mem?:number;maxmem?:number};
 export function ClusterSnapshot({onOpen}:{onOpen:()=>void}){
+ const {UK_TIME}=useDateFormats();
+
  const [data,setData]=useState<{configured?:boolean;resources?:Resource[];checkedAt?:string;error?:string}|null>(null);
  useEffect(()=>{let active=true;fetch('/api/proxmox',{cache:'no-store'}).then(async r=>{const d=await r.json();if(active)setData(d)}).catch(()=>{if(active)setData({error:'Cluster snapshot unavailable.'})});return()=>{active=false}},[]);
  const resources=data?.resources||[],nodes=resources.filter(x=>x.type==='node'),guests=resources.filter(x=>x.type==='qemu'||x.type==='lxc');

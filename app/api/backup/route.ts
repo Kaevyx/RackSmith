@@ -1,21 +1,35 @@
 import {sameOrigin} from '@/lib/request-origin';
-import {db,entries} from '@/lib/db';
-import {backupSchema} from '@/lib/backup';
+import {db} from '@/lib/db';
+import {backupSchema,backupV2,importOptions,BACKUP_MAX_BYTES} from '@/lib/backup';
+import {importInventory} from '@/lib/inventory-import.mjs';
+export const runtime='nodejs';
+export const dynamic='force-dynamic';
 export async function GET(){
- try{const all=await entries();const data=backupSchema.parse({version:1,entries:all});return Response.json({...data,exportedAt:new Date().toISOString()},{headers:{'Content-Disposition':'attachment; filename="homelab-inventory.json"','Cache-Control':'no-store'}})}catch{return Response.json({error:'Could not export inventory.'},{status:503})}
+ let client;try{
+  client=await(await db()).connect();await client.query('BEGIN ISOLATION LEVEL REPEATABLE READ READ ONLY');
+  const entries=(await client.query('SELECT * FROM entries ORDER BY name,id')).rows;
+  const workspace=(await client.query('SELECT name,description,display_name AS "displayName",profile_subtitle AS "profileSubtitle",time_zone AS "timeZone",time_format AS "timeFormat",fixed_header AS "fixedHeader" FROM workspace WHERE id=1')).rows[0];
+  const links=(await client.query("SELECT id AS template,entry_id AS \"entryId\" FROM integrations WHERE entry_id IS NOT NULL AND id IN ('proxmox','unifi','postgres','truenas','technitium')")).rows;
+  const backup=backupV2.parse({version:2,application:'RackSmith',exportedAt:new Date().toISOString(),entries:entries.map(x=>({...x,failureThreshold:x.failure_threshold,maintenanceUntil:x.maintenance_until?new Date(x.maintenance_until).toISOString():null})),workspace,connections:links});
+  await client.query('COMMIT');const json=JSON.stringify(backup,null,2);
+  if(new TextEncoder().encode(json).length>BACKUP_MAX_BYTES)return Response.json({error:'Inventory exceeds the 20 MB JSON transfer limit. Use a full host backup.'},{status:413});
+  return new Response(json,{headers:{'Content-Type':'application/json','Content-Disposition':'attachment; filename="racksmith-inventory.json"','Cache-Control':'no-store'}});
+ }catch{await client?.query('ROLLBACK').catch(()=>{});return Response.json({error:'Could not export the complete inventory. No partial backup was created.'},{status:503})}finally{client?.release()}
 }
-export async function POST(r:Request){
- if(!sameOrigin(r))return Response.json({error:'Origin rejected'},{status:403});
- const text=await r.text();if(new TextEncoder().encode(text).length>1_000_000)return Response.json({error:'Backup must be smaller than 1 MB.'},{status:413});
- let body:unknown;try{body=JSON.parse(text)}catch{return Response.json({error:'Invalid JSON backup.'},{status:400})}
- const parsed=backupSchema.safeParse(body);if(!parsed.success)return Response.json({error:'Invalid backup: '+parsed.error.issues[0].message},{status:400});
- try{const client=await(await db()).connect();let added=0,skipped=0;
- try{await client.query('BEGIN');await client.query('LOCK TABLE entries IN SHARE ROW EXCLUSIVE MODE');
- const existing=(await client.query('SELECT kind,url FROM entries')).rows;
- const key=(kind:string,url:string)=>`${kind}:${new URL(url).href}`;
- const known=new Set(existing.map(x=>key(x.kind,x.url)));
- for(const x of parsed.data.entries){const id=key(x.kind,x.url);if(known.has(id)){skipped++;continue}await client.query('INSERT INTO entries (id,name,kind,type,url,host,description,favorite,"checkMode","checkInterval") VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10)',[crypto.randomUUID(),x.name,x.kind,x.type,x.url,x.host,x.description,x.favorite,x.checkMode,x.checkInterval]);known.add(id);added++}
- await client.query('COMMIT');return Response.json({added,skipped});
- }catch(e){await client.query('ROLLBACK');throw e}finally{client.release()}
- }catch{return Response.json({error:'Import failed. No entries were imported.'},{status:503})}
+export async function POST(request:Request){
+ if(!sameOrigin(request))return Response.json({error:'Origin rejected'},{status:403});
+ let body;try{
+  const reader=request.body?.getReader();if(!reader)return Response.json({error:'Choose a JSON backup.'},{status:400});
+  let size=0;const decoder=new TextDecoder('utf-8',{fatal:true});let text='';
+  while(true){const {value,done}=await reader.read();if(done)break;size+=value.byteLength;if(size>BACKUP_MAX_BYTES){await reader.cancel();return Response.json({error:'Backup must be smaller than 20 MB.'},{status:413})}text+=decoder.decode(value,{stream:true})}text+=decoder.decode();body=JSON.parse(text);
+ }catch{return Response.json({error:'Invalid JSON backup.'},{status:400})}
+ const backup=backupSchema.safeParse(body?.backup??body),options=importOptions.safeParse(body?.options??{});
+ if(!backup.success||!options.success)return Response.json({error:'Invalid backup or import options. Use a RackSmith version 1 or 2 inventory backup.'},{status:400});
+ let client;try{
+  client=await(await db()).connect();await client.query('BEGIN');
+  const preview=new URL(request.url).searchParams.get('preview')==='1';
+  if(!preview)await client.query('LOCK TABLE entries,integrations IN SHARE ROW EXCLUSIVE MODE');
+  const result=await importInventory(client,backup.data,options.data,{preview});
+  await client.query('COMMIT');return Response.json({...result,preview},{headers:{'Cache-Control':'no-store'}});
+ }catch{await client?.query('ROLLBACK').catch(()=>{});return Response.json({error:'Import failed. No inventory changes were committed.'},{status:503})}finally{client?.release()}
 }

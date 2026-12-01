@@ -4,7 +4,7 @@ import {Download,KeyRound,LogOut,RefreshCw,ShieldCheck,CheckCircle2} from 'lucid
 import packageInfo from '../package.json';
 import type {ManagementJob,ManagementStatus} from '@/lib/host-manager';
 import type {ReleaseInfo} from '@/lib/update-types';
-import {UK_DATE_TIME} from '@/lib/date-format';
+import {useDateFormats} from './display-preferences';
 import UpdateModal from './update-modal';
 import ReleaseNotes from './release-notes';
 import PasswordStrength from './password-strength';
@@ -13,6 +13,8 @@ type Pending={id:string;action:string;targetVersion?:string;reloaded?:boolean;sn
 const storageKey='racksmith-pending-job';
 function persistPending(value:Pending|null){try{if(value)sessionStorage.setItem(storageKey,JSON.stringify(value));else sessionStorage.removeItem(storageKey)}catch{}}
 export default function AccountUpdates({section,onAccount,onSetupPasswordChanged}:{section:'account'|'updates';onAccount?:()=>void;onSetupPasswordChanged?:()=>Promise<void>}){
+ const {UK_DATE_TIME}=useDateFormats();
+
  const [auth,setAuth]=useState<boolean|null>(null),[management,setManagement]=useState<ManagementStatus|null>(null);
  const [release,setRelease]=useState<ReleaseInfo>({current:packageInfo.version}),[checking,setChecking]=useState(false);
  const [error,setError]=useState(''),[message,setMessage]=useState(''),[pending,setPending]=useState(false),[reconnecting,setReconnecting]=useState(false),[dismissed,setDismissed]=useState('');

@@ -1,7 +1,10 @@
-import {UK_DATE_TIME} from '@/lib/date-format';
+'use client';
+import {useDateFormats} from './display-preferences';
 import {Activity,ArrowUpRight,Clock,ShieldCheck} from 'lucide-react';
 import type {Entry} from '@/lib/types';
 export default function HealthOverview({items,loading}:{items:Entry[];loading:boolean}){
+ const {UK_DATE_TIME}=useDateFormats();
+
  const checked=items.filter(x=>x.checkedAt),online=checked.filter(x=>x.status==='online').length,issues=items.filter(x=>x.status==='offline');
  const latest=checked.map(x=>new Date(x.checkedAt!).getTime()).sort((a,b)=>b-a)[0];
  const timed=checked.filter(x=>x.latency!==null&&x.status==='online');
