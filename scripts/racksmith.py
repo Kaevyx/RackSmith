@@ -21,7 +21,7 @@ import time
 from urllib.parse import urlsplit
 from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 
-DEFAULT_IMAGE = 'ghcr.io/kaevyx/racksmith:1.0.5'
+DEFAULT_IMAGE = 'ghcr.io/kaevyx/racksmith:1.0.6'
 KEYS = {'APP_IMAGE', 'POSTGRES_PASSWORD', 'APP_PASSWORD', 'PUBLIC_URL', 'BIND_ADDRESS', 'APP_PORT', 'TZ'}
 
 
@@ -189,6 +189,11 @@ class Deployment:
         self.env = self.root / '.env.docker'
         self.compose = self.root / 'compose.docker.yaml'
         self.values = read_config(self.env) if self.env.exists() else None
+        self.progress = None
+        self.download_image = None
+
+    def report(self,stage,message,**details):
+        if self.progress:self.progress(stage,message,details)
 
     def dc(self, *args, **kwargs):
         clean_env = {k: v for k, v in os.environ.items() if k not in KEYS}
@@ -431,16 +436,23 @@ WantedBy=multi-user.target
 
     def update(self, image):
         updated = validate(dict(self.values, APP_IMAGE=image))
+        self.report('backup','Backing up the database, encryption keys and app data.')
         self.backup()
         previous = self.env.read_bytes()
         try:
             atomic_write(self.env, config_bytes(updated))
             self.values = updated
-            self.dc('pull', 'app')
+            self.report('download','Downloading the official application image.')
+            if self.download_image:self.download_image(image)
+            else:self.dc('pull', 'app')
+            self.report('install','Recreating the application container. The dashboard will briefly disconnect.')
+            self.dc('up','-d','--no-deps','app')
+            self.report('health','Waiting for application and database health checks.')
             self.healthy()
         except BaseException:
             atomic_write(self.env, previous)
             self.values = read_config(self.env)
+            self.report('recovery','Restoring the previous image selection after a failed update.')
             print('Previous image selection restored. A safety backup is available; database migrations are not automatically rolled back.', file=sys.stderr)
             with contextlib.suppress(DeploymentError):
                 self.healthy()

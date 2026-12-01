@@ -16,6 +16,7 @@ import threading
 import time
 import urllib.request
 import racksmith as rs
+from image_progress import pull_image
 
 
 def latest_release():
@@ -58,7 +59,12 @@ class Manager:
         rs.atomic_write(self.status_file,json.dumps(self.job).encode())
 
     def status(self):
-        return {'available':True,'job':self.job}
+        return {'available':True,'protocol':2,'job':self.job}
+
+    def report(self,stage,message,**details):
+        if stage=='recovery':self.job['failedStage']=self.job.get('stage')
+        self.job.update(stage=stage,message=message,updatedAt=datetime.datetime.now(datetime.timezone.utc).isoformat(),**details)
+        self.save()
 
     def submit(self, data):
         if not isinstance(data,dict) or data.get('action') not in ('password','update'):
@@ -82,7 +88,7 @@ class Manager:
                 if data['newPassword']==current:
                     raise rs.DeploymentError('Choose a different password.')
             self.attempts=0
-            self.job={'id':secrets.token_hex(16),'action':data['action'],'status':'queued','message':'Operation queued.','startedAt':datetime.datetime.now(datetime.timezone.utc).isoformat()}
+            self.job={'id':secrets.token_hex(16),'action':data['action'],'status':'queued','stage':'queued','message':'Operation queued.','targetVersion':data.get('version'),'startedAt':datetime.datetime.now(datetime.timezone.utc).isoformat()}
             self.save()
             # Passwords live only in this worker's memory until written atomically to the host env.
             self.thread=threading.Thread(target=self.work,args=(dict(data),),daemon=True)
@@ -99,6 +105,8 @@ class Manager:
                 except BlockingIOError:
                     raise rs.DeploymentError('Another RackSmith management command is running.') from None
                 deployment=rs.Deployment(self.root,self.project)
+                deployment.progress=lambda stage,message,details:self.report(stage,message,**details)
+                deployment.download_image=lambda image:pull_image(image,self.report,lambda:deployment.dc('pull','app'))
                 deployment.require()
                 # Recheck after acquiring the same lock used by CLI operations.
                 if not hmac.compare_digest(data['currentPassword'].encode(),deployment.values['APP_PASSWORD'].encode()):
@@ -108,6 +116,7 @@ class Manager:
                 if data['action']=='password':
                     deployment.rotate(password=data['newPassword'])
                 else:
+                    self.report('checking','Verifying the selected stable release.')
                     version=latest_release()
                     if data.get('version')!=version:
                         raise rs.DeploymentError('The selected release changed. Check for updates again.')
@@ -116,7 +125,7 @@ class Manager:
                     if not re.fullmatch(r'\d+\.\d+\.\d+',current) or tuple(map(int,version.split('.'))) <= tuple(map(int,current.split('.'))):
                         raise rs.DeploymentError('This installation is already at or ahead of the latest stable release.')
                     deployment.update('ghcr.io/kaevyx/racksmith:'+version)
-                self.job.update(status='completed',message='Password saved. Sign in with your new password.' if data['action']=='password' else 'Update installed and health checks passed.')
+                self.job.update(status='completed',stage='complete',completedAt=datetime.datetime.now(datetime.timezone.utc).isoformat(),message='Password saved. Sign in with your new password.' if data['action']=='password' else 'Update installed and health checks passed.')
         except Exception:
             # No raw Docker output, exceptions, request body or passwords in logs/status.
             self.job.update(status='failed',message='Operation failed. Run racksmith doctor. The CLI retains recovery configuration and update backups; check the host before retrying.')

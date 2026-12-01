@@ -25,9 +25,10 @@ sudo apt-get install -y python3 curl ca-certificates tzdata
 Download the installer rather than piping an unreviewed script directly into a root shell:
 
 ```bash
-curl -fsSL https://raw.githubusercontent.com/Kaevyx/RackSmith/main/install.sh -o install-racksmith.sh
-less install-racksmith.sh
-sudo bash install-racksmith.sh
+cd ~
+curl -fsSL https://raw.githubusercontent.com/Kaevyx/RackSmith/main/install.sh -o racksmith-install.sh &&
+less racksmith-install.sh &&
+sudo bash racksmith-install.sh
 ```
 
 The bootstrap downloads the management utility and Compose template from the same resolved Git commit. These are trusted upstream code, like the application image; review `scripts/racksmith.py` in the repository too if required by your policy. No website at `racksmith.app` is required.
@@ -42,7 +43,7 @@ Choose **local**, **lan** or **proxy** when prompted:
 
 The installer generates strong credentials, writes `/opt/racksmith/.env.docker` with mode `600`, validates it, checks the host port, pulls the pinned image and waits for database/app readiness. PostgreSQL has **no published host port**. All application integrations start empty.
 
-The default application image is the published stable `1.0.5` release. Use `--image ghcr.io/kaevyx/racksmith:VERSION` for another published release, or `--image ghcr.io/kaevyx/racksmith@sha256:DIGEST` for an immutable image. See [image selection](DOCKER.md#image-selection-and-updates).
+The default application image is the published stable `1.0.6` release. Use `--image ghcr.io/kaevyx/racksmith:VERSION` for another published release, or `--image ghcr.io/kaevyx/racksmith@sha256:DIGEST` for an immutable image. See [image selection](DOCKER.md#image-selection-and-updates).
 
 Rerunning installation preserves the original URL, image, credentials and volumes. A failed startup retains configuration so it can be resumed. If containers/volumes already exist without their original environment file, installation refuses to invent replacement passwords. Restore the original file first.
 
@@ -95,14 +96,21 @@ Settings → **Account & Security** changes the dashboard password and offers Lo
 
 Settings → **Updates** checks GitHub's official stable releases, shows release notes and offers **Back Up & Install** for a newer version. Installation requires the current administrator password. The host job continues while the dashboard restarts, takes a full safety backup and verifies health before reporting success. Downgrades, arbitrary image sources and arbitrary host commands are not exposed through the app. CLI recovery remains available if a migration requires restoring a backup.
 
+The dashboard checks for updates every minute while it is open. A header badge, bell notification and optional slide-in alert open the Updates screen directly. The progress screen shows release verification, backup, download, installation and health checks; download figures come from Docker's reported layers. During an app restart, the last reported progress stays visible while the page reconnects. Refreshing the browser returns to the active job. A successful update keeps its completion screen and release notes open until you select Done.
+
+Use the profile button or **Change Password** shortcut to open Account & Security. Enter the current password, new password and confirmation, then select Save New Password. The host configuration is updated and existing sessions expire.
+
+Detailed progress requires host manager protocol 2. Older managers continue to support updates and password changes; refresh the host manager once with the updated installer to enable detailed stage and byte reporting.
+
 The updated Linux installer enables `racksmith-manager.service` on a systemd Docker host. The app connects to its authenticated Unix socket through a read-only `management` bind mount and a small `compose.management.yaml` override. **The Docker socket and host environment file are never mounted in the app.** The root host service is a privileged component with two fixed operations (password change and stable update); protect its files and capability token. The app runs as UID 1001, which must be trusted on this host. No TCP port is opened for the manager, and secrets are omitted from job status and logs.
 
 For existing Docker installations, run the updated installer once with the original directory/project. It preserves the existing selected image. Upgrade older images once from the host to load these UI features:
 
 ```bash
-curl -fsSL https://raw.githubusercontent.com/Kaevyx/RackSmith/main/install.sh -o install-racksmith.sh
-sudo bash install-racksmith.sh
-sudo racksmith update --image ghcr.io/kaevyx/racksmith:1.0.5
+cd ~
+curl -fsSL https://raw.githubusercontent.com/Kaevyx/RackSmith/main/install.sh -o racksmith-install.sh &&
+sudo bash racksmith-install.sh
+sudo racksmith update --image ghcr.io/kaevyx/racksmith:1.0.6
 ```
 
 Future stable updates can then be installed from Settings → Updates. For custom directories/projects use the same installer flags as before. `sudo racksmith enable-management` can re-enable the socket/service after restoring an installation. The manager remembers the most recent job and reports an interrupted job as failed on restart; run `racksmith doctor` before retrying.
@@ -123,13 +131,13 @@ Replace `YOUR_SERVER_IP` and `YOUR_DOMAIN` with your own values.
 
 ```bash
 # LAN access
-sudo bash install-racksmith.sh --mode lan --url http://YOUR_SERVER_IP:3000
+sudo bash racksmith-install.sh --mode lan --url http://YOUR_SERVER_IP:3000
 
 # HTTPS reverse proxy
-sudo bash install-racksmith.sh --mode proxy --url https://YOUR_DOMAIN
+sudo bash racksmith-install.sh --mode proxy --url https://YOUR_DOMAIN
 
 # Custom directory and local port
-sudo bash install-racksmith.sh --directory /srv/racksmith --mode local --port 8080 --url http://localhost:8080 --install-compose
+sudo bash racksmith-install.sh --directory /srv/racksmith --mode local --port 8080 --url http://localhost:8080 --install-compose
 
 # Change an existing installation's browser URL
 sudo racksmith configure --url https://YOUR_DOMAIN --bind 127.0.0.1

@@ -89,5 +89,13 @@ class ManagerTests(unittest.TestCase):
             with patch.object(os,'chown'):restarted=manager.Manager(folder,'racksmith-test')
             self.assertEqual(restarted.job['status'],'failed')
 
+    def test_progress_is_persisted_and_protocol_is_advertised(self):
+        with tempfile.TemporaryDirectory() as folder:
+            host=self.create(folder);host.job={'id':'fixture','action':'update','status':'running'}
+            host.report('download','Downloading image layers.',downloadedBytes=20,totalBytes=100,downloadPercent=20)
+            saved=json.loads(host.status_file.read_text())
+            self.assertEqual(saved['stage'],'download');self.assertEqual(saved['downloadPercent'],20)
+            self.assertEqual(host.status()['protocol'],2)
+
 
 if __name__=='__main__':unittest.main()

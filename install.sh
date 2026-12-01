@@ -16,12 +16,12 @@ trap 'rm -rf -- "$bundle"' EXIT
 # Resolve main once so the CLI and Compose template come from the same immutable commit.
 curl -fsSL --retry 3 https://api.github.com/repos/Kaevyx/RackSmith/commits/main -o "$bundle/commit.json"
 revision=$(python3 -c 'import json,sys,re; s=json.load(open(sys.argv[1]))["sha"]; assert re.fullmatch("[a-f0-9]{40}",s); print(s)' "$bundle/commit.json")
-for file in scripts/racksmith.py scripts/manager.py compose.docker.yaml compose.management.yaml; do
+for file in scripts/racksmith.py scripts/manager.py scripts/image_progress.py compose.docker.yaml compose.management.yaml; do
   curl -fsSL --retry 3 "https://raw.githubusercontent.com/Kaevyx/RackSmith/$revision/$file" -o "$bundle/${file##*/}"
 done
 # Keep diagnostics available even if the first container start fails.
 install -d -m 755 /usr/local/lib/racksmith
-install -m 644 "$bundle/racksmith.py" "$bundle/manager.py" "$bundle/compose.docker.yaml" "$bundle/compose.management.yaml" /usr/local/lib/racksmith/
+install -m 644 "$bundle/racksmith.py" "$bundle/manager.py" "$bundle/image_progress.py" "$bundle/compose.docker.yaml" "$bundle/compose.management.yaml" /usr/local/lib/racksmith/
 python3 - "$@" <<'METADATA'
 import argparse, json
 from pathlib import Path

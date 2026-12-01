@@ -3,8 +3,8 @@ import http from 'node:http';
 import {cookies} from 'next/headers';
 import {authEnabled,sessionCookie,validSession} from './auth';
 export async function authenticatedAdmin(){return authEnabled()&&validSession((await cookies()).get(sessionCookie)?.value)}
-export type ManagementJob={id:string;action:'password'|'update';status:'queued'|'running'|'completed'|'failed';message:string;startedAt:string};
-export type ManagementStatus={available:boolean;job?:ManagementJob|null;error?:string};
+export type ManagementJob={id:string;action:'password'|'update';status:'queued'|'running'|'completed'|'failed';message:string;startedAt:string;stage?:string;failedStage?:string;targetVersion?:string;downloadedBytes?:number;totalBytes?:number;downloadPercent?:number|null;completedAt?:string};
+export type ManagementStatus={available:boolean;protocol?:number;job?:ManagementJob|null;error?:string};
 export async function managerRequest(path:'/status'|'/jobs',body?:unknown):Promise<ManagementStatus&{job?:ManagementJob|null}>{
  const directory=process.env.RACKSMITH_MANAGEMENT_DIR||'/run/racksmith-management';
  const token=(await readFile(`${directory}/token`,'utf8')).trim();

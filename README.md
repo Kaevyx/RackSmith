@@ -13,15 +13,17 @@ A self-hosted dashboard for the servers and services in your homelab. Built with
 - Confirmed incidents, failure thresholds, maintenance windows and certificate expiry alerts.
 - Dark mode, UK date/time formatting, password-protected Docker access and encrypted stored credentials.
 - Log Out, persistent administrator password changes, and stable release checks/installation through the Linux host manager.
+- Update progress, completion screens with release notes, and automatic update notifications every minute while the dashboard is open.
 
 ## Run with Docker
 
 On a Linux server with Docker installed, download and review the installer, then choose local-only, LAN or HTTPS proxy access:
 
 ```sh
-curl -fsSL https://raw.githubusercontent.com/Kaevyx/RackSmith/main/install.sh -o install-racksmith.sh
-less install-racksmith.sh
-sudo bash install-racksmith.sh
+cd ~
+curl -fsSL https://raw.githubusercontent.com/Kaevyx/RackSmith/main/install.sh -o racksmith-install.sh &&
+less racksmith-install.sh &&
+sudo bash racksmith-install.sh
 ```
 
 The installer generates private credentials, starts PostgreSQL and RackSmith, waits for health checks, and prints your chosen browser URL and password retrieval instructions. Every installation uses its own hostname or IP. Existing configuration and data are preserved on reruns.

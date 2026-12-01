@@ -31,6 +31,11 @@ volumes:
     name: {volume}
 '''.encode())
 host=manager.Manager(root,project)
+reported=[]
+original_report=host.report
+def report(stage,message,**details):
+    reported.append(stage);original_report(stage,message,**details)
+host.report=report
 server=manager.Server(str(host.directory/'manager.sock'),manager.Handler)
 server.manager=host
 os.chown(host.directory/'manager.sock',1001,1001)
@@ -48,6 +53,8 @@ try:
     assert api('/api/system/management')['status']==401
     login=api('/api/auth/login',{'password':values['APP_PASSWORD']});assert login['status']==200
     cookie=login['cookies'][0].split(';')[0]
+    release=api('/api/system/updates',cookie=cookie)
+    assert release['status']==200 and release['body']['latest'] and isinstance(release['body']['notes'],str)
     assert api('/api/system/management',cookie=cookie)['body']['available'] is True
     denied=api('/api/system/management',{'action':'password','currentPassword':'incorrect','newPassword':'New-fixture-password-12345'},cookie)
     assert denied['status']==409
@@ -63,6 +70,7 @@ try:
     # Simulate a future official release; only registry download is stubbed. The backup,
     # container recreation, app interruption, socket job and health checks are real.
     manager.latest_release=lambda:future_version
+    manager.pull_image=lambda image,report,fallback:(report('download','Fixture image downloaded.',downloadPercent=100),fallback())
     old_dc=rs.Deployment.dc
     def dc(self,*args,**kwargs):
         if args==('pull','app'):return None
@@ -74,7 +82,10 @@ try:
     wait()
     assert rs.read_config(deployment.env)['APP_IMAGE']=='ghcr.io/kaevyx/racksmith:'+future_version
     assert list((root/'backups').glob('*/manifest.json'))
-    assert api('/api/system/management',cookie=cookie)['body']['job']['status']=='completed'
+    result=api('/api/system/management',cookie=cookie)['body']; assert result['job']['status']=='completed'
+    assert result['protocol']==2 and result['job']['stage']=='complete'
+    assert result['job']['targetVersion']==future_version
+    assert all(stage in reported for stage in ['checking','backup','download','install','health'])
     logout=api('/api/auth/logout',{},cookie)
     assert logout['status']==200 and any('Max-Age=0' in c for c in logout['cookies'])
     print('PASS: authenticated app-to-host Unix socket, wrong-password rejection, host env persistence, old-session invalidation, new login, update job surviving container replacement, backup and health, logout cookie clearing.')

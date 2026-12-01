@@ -101,6 +101,15 @@ class DeploymentTests(unittest.TestCase):
                 backup.assert_called_once();self.assertEqual(healthy.call_count,2)
             self.assertEqual(rs.read_config(deployment.env),settings())
 
+    def test_update_reports_backup_download_install_and_health(self):
+        with tempfile.TemporaryDirectory() as folder:
+            deployment=rs.Deployment(folder);deployment.values=settings();events=[]
+            deployment.progress=lambda stage,message,details:events.append(stage)
+            rs.atomic_write(deployment.env,rs.config_bytes(settings()))
+            with patch.object(deployment,'backup'),patch.object(deployment,'dc'),patch.object(deployment,'healthy'),contextlib.redirect_stdout(io.StringIO()):
+                deployment.update('ghcr.io/kaevyx/racksmith:sha-abc1234')
+            self.assertEqual(events,['backup','download','install','health'])
+
     def test_existing_configuration_and_interrupted_install_preserved(self):
         with tempfile.TemporaryDirectory() as folder:
             env=Path(folder)/'.env.docker'
