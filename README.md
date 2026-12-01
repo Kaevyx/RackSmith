@@ -1,4 +1,4 @@
-# RackSmith
+# RackSmith.
 
 A self-hosted dashboard for the servers and services in your homelab. Built with Next.js and PostgreSQL, with background monitoring and encrypted integration credentials.
 

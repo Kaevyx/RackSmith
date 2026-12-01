@@ -82,7 +82,7 @@ docker compose --env-file .env.docker -f compose.docker.yaml up -d
 docker compose --env-file .env.docker -f compose.docker.yaml logs --tail=100 app
 ```
 
-Prefer a version tag such as `:1.0.2` for repeatable deployments. `:latest` tracks stable releases; `:edge` tracks main. Take a database/key backup before upgrading. Schema updates are additive but an older image may not understand a newer database schema; restore a matching backup when rolling back if needed.
+Prefer a version tag such as `:1.0.3` for repeatable deployments. `:latest` tracks stable releases; `:edge` tracks main. Take a database/key backup before upgrading. Schema updates are additive but an older image may not understand a newer database schema; restore a matching backup when rolling back if needed.
 
 Change APP_PASSWORD in your environment file and recreate the container to change the administrator password; existing sessions become invalid. Login attempts are rate-limited within one app process. The app is designed for one trusted administrator per installation, not public multi-tenant hosting.
 
@@ -96,6 +96,6 @@ docker build -t racksmith:local .
 
 For local Compose testing, generate .env.docker using `racksmith:local`, then change APP_IMAGE to `racksmith:local`. The image build context is an allowlist and excludes .env files, local node_modules, logs, screenshots, dumps and local database contents.
 
-The GitHub workflow tests the app and builds linux/amd64 and linux/arm64 images. Main pushes publish `edge`; pushing `v1.0.2` publishes `1.0.2`, `1.0` and `latest` to GHCR using the repository's GITHUB_TOKEN. No Docker Hub account or registry password is required. Enable Actions and set the GHCR package visibility to Public for anonymous pulls. ARM64 publication runs in GitHub CI; local validation is on AMD64.
+The GitHub workflow tests the app and builds linux/amd64 and linux/arm64 images. Main pushes publish `edge`; pushing `v1.0.3` publishes `1.0.3`, `1.0` and `latest` to GHCR using the repository's GITHUB_TOKEN. No Docker Hub account or registry password is required. Enable Actions and set the GHCR package visibility to Public for anonymous pulls. ARM64 publication runs in GitHub CI; local validation is on AMD64.
 
 Before the first public release: confirm the owner is Kaevyx, choose the version tag, verify the image workflow succeeds, and make the GHCR package public. Do not commit configuration files or upload a populated /data volume.
