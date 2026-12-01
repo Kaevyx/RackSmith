@@ -22,6 +22,9 @@ from urllib.parse import urlsplit
 from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 
 DEFAULT_IMAGE = 'ghcr.io/kaevyx/racksmith:1.0.12'
+INSTALLATION_METADATA=Path('/usr/local/lib/racksmith/installation.json')
+MANAGER_UNIT=Path('/etc/systemd/system/racksmith-manager.service')
+CLI_WRAPPER=Path('/usr/local/bin/racksmith')
 KEYS = {'APP_IMAGE', 'POSTGRES_PASSWORD', 'APP_PASSWORD', 'PUBLIC_URL', 'BIND_ADDRESS', 'APP_PORT', 'TZ'}
 
 
@@ -210,6 +213,45 @@ class Deployment:
         self.dc('up', '-d', '--wait', '--wait-timeout', '180', timeout=240)
         probe = "fetch('http://127.0.0.1:3000/api/health').then(r=>{if(!r.ok)process.exit(1)}).catch(()=>process.exit(1))"
         self.dc('exec', '-T', 'app', 'node', '-e', probe, timeout=30)
+
+    def purge(self):
+        self.require()
+        reserved={Path('/'),Path('/opt'),Path('/usr'),Path('/usr/local'),Path('/etc'),Path('/var'),Path('/var/lib'),Path('/home'),Path('/root'),Path('/srv'),Path('/tmp'),Path('/var/tmp'),Path('/usr/local/lib'),Path('/usr/local/bin'),Path('/etc/systemd'),Path('/etc/systemd/system'),INSTALLATION_METADATA.parent,Path.home().resolve()}
+        if self.root in reserved or self.root.is_symlink() or self.env.is_symlink() or self.compose.is_symlink():
+            raise DeploymentError('Refusing to purge an unsafe installation path.')
+        config=json.loads(self.dc('config','--format','json').stdout)
+        if set(config.get('services',{})) != {'app','postgres'} or set(config.get('volumes',{})) != {'app_data','postgres_data'}:
+            raise DeploymentError('Full uninstall requires the standard RackSmith-only Compose project.')
+        for name,volume in config['volumes'].items():
+            if volume.get('external') or volume.get('name') != self.project+'_'+name:
+                raise DeploymentError('Refusing to delete external or renamed volumes.')
+        for name,volume in config['volumes'].items():
+            inspected=run(['docker','volume','inspect',volume['name']],check=False)
+            if inspected.returncode==0:
+                labels=json.loads(inspected.stdout)[0].get('Labels') or {}
+                if labels.get('com.docker.compose.project')!=self.project or labels.get('com.docker.compose.volume')!=name:
+                    raise DeploymentError('Volume ownership does not match this RackSmith project.')
+        metadata=INSTALLATION_METADATA
+        owned=False
+        if metadata.exists():
+            saved=json.loads(metadata.read_text())
+            owned=Path(saved.get('directory','/')).resolve()==self.root and saved.get('project')==self.project
+        if owned and shutil.which('systemctl'):
+            state=run(['systemctl','show','racksmith-manager.service','--property=LoadState','--value'],check=False).stdout.strip()
+            if state in (b'loaded',b'masked'):run(['systemctl','disable','--now','racksmith-manager.service'])
+        # Exact project volumes only; no global Docker pruning or forced image removal.
+        self.dc('down','--volumes','--remove-orphans')
+        if run(['docker','volume','ls','-q','--filter','label=com.docker.compose.project='+self.project]).stdout.strip():
+            raise DeploymentError('Some project volumes remain. Configuration was retained; inspect Docker before retrying.')
+        if self.root in reserved or not self.env.is_file() or not self.compose.is_file():
+            raise DeploymentError('Installation path changed; refusing filesystem removal.')
+        shutil.rmtree(self.root)
+        if owned:
+            MANAGER_UNIT.unlink(missing_ok=True)
+            CLI_WRAPPER.unlink(missing_ok=True)
+            shutil.rmtree(INSTALLATION_METADATA.parent)
+            if shutil.which('systemctl'):run(['systemctl','daemon-reload'])
+        print('RackSmith fully uninstalled. Containers, volumes, configuration and backups were deleted. No archive was created.')
 
     def install(self, args):
         if self.values:
@@ -507,6 +549,7 @@ def main(argv=None):
     restore.add_argument('--confirm', action='store_true')
     uninstall = commands.add_parser('uninstall')
     uninstall.add_argument('--confirm', action='store_true')
+    uninstall.add_argument('--purge', action='store_true', help='Permanently delete RackSmith data, configuration and backups; no archive.')
     args = parser.parse_args(argv)
     deployment = None
     try:
@@ -552,15 +595,18 @@ def main(argv=None):
                     deployment.rotate(args.command == 'db-password-rotate')
                 elif args.command == 'uninstall':
                     if not args.confirm:
-                        raise DeploymentError('Use uninstall --confirm to remove containers/network. Volumes, backups, keys and configuration will be preserved.')
-                    deployment.dc('down')
-                    print('Containers removed. All volumes, configuration, keys and backups retained. Run install to resume.')
+                        raise DeploymentError('Use uninstall --confirm to retain data, or uninstall --purge --confirm to permanently delete this installation and its data.')
+                    if args.purge:
+                        deployment.purge()
+                    else:
+                        deployment.dc('down')
+                        print('Containers removed. All volumes, configuration, keys and backups retained. Run install to resume.')
                 elif args.command == 'update':
                     deployment.update(args.image)
         return 0
     except (DeploymentError, OSError, ValueError, KeyError, tarfile.TarError, KeyboardInterrupt) as error:
         # OS errors may include paths but no configuration contents. Never dump tracebacks or subprocess output.
-        message = str(error) if isinstance(error, DeploymentError) else 'Operation interrupted or a file/backup could not be read. Configuration and volumes were retained; use doctor before retrying.'
+        message = str(error) if isinstance(error, DeploymentError) else ('Full uninstall stopped before completion. Some resources may already be removed; inspect the remaining installation before retrying.' if args.command=='uninstall' and args.purge else 'Operation interrupted or a file/backup could not be read. Configuration and volumes were retained; use doctor before retrying.')
         print('RackSmith: ' + message, file=sys.stderr)
         return 1
 

@@ -38,6 +38,8 @@ jobs:
           python3 -m unittest discover -s scripts -p test_image_progress.py
           bash -n install.sh
           shellcheck install.sh
+          bash -n uninstall.sh
+          shellcheck uninstall.sh
       - name: Validate native LXC installer
         run: |
           bash -n scripts/install-lxc.sh

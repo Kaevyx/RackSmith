@@ -15,6 +15,51 @@ def settings(**changes):
 
 
 class DeploymentTests(unittest.TestCase):
+    def test_purge_deletes_only_validated_project_without_backup(self):
+        config={'services':{'app':{},'postgres':{}},'volumes':{name:{'name':'racksmith_'+name} for name in ('app_data','postgres_data')}}
+        with tempfile.TemporaryDirectory() as parent:
+            root=Path(parent)/'installation';root.mkdir()
+            deployment=rs.Deployment(root);deployment.values=settings()
+            deployment.env.write_text('fixture');deployment.compose.write_text('fixture')
+            calls=[]
+            def dc(*args,**kwargs):
+                calls.append(args)
+                return subprocess.CompletedProcess([],0,rs.json.dumps(config).encode() if args==('config','--format','json') else b'',b'')
+            def run(args,**kwargs):
+                return subprocess.CompletedProcess(args,1 if args[:3]==['docker','volume','inspect'] else 0,b'',b'')
+            with patch.object(deployment,'require'),patch.object(deployment,'dc',side_effect=dc),patch.object(deployment,'backup') as backup,patch.object(rs,'run',side_effect=run),contextlib.redirect_stdout(io.StringIO()):
+                deployment.purge()
+                backup.assert_not_called()
+            self.assertIn(('down','--volumes','--remove-orphans'),calls)
+            self.assertFalse(root.exists())
+            self.assertEqual(list(Path(parent).iterdir()),[])
+
+    def test_purge_removes_matching_manager_and_cli(self):
+        config={'services':{'app':{},'postgres':{}},'volumes':{name:{'name':'racksmith_'+name} for name in ('app_data','postgres_data')}}
+        with tempfile.TemporaryDirectory() as parent:
+            root=Path(parent)/'installation';root.mkdir()
+            helper=Path(parent)/'helpers';helper.mkdir()
+            metadata=helper/'installation.json';metadata.write_text(rs.json.dumps({'directory':str(root),'project':'racksmith'}))
+            unit=Path(parent)/'manager.service';unit.write_text('fixture')
+            wrapper=Path(parent)/'racksmith';wrapper.write_text('fixture')
+            deployment=rs.Deployment(root);deployment.values=settings();deployment.env.write_text('fixture');deployment.compose.write_text('fixture')
+            def run(args,**kwargs):
+                return subprocess.CompletedProcess(args,1 if args[:3]==['docker','volume','inspect'] else 0,b'loaded' if args[:2]==['systemctl','show'] else b'',b'')
+            with patch.object(rs,'INSTALLATION_METADATA',metadata),patch.object(rs,'MANAGER_UNIT',unit),patch.object(rs,'CLI_WRAPPER',wrapper),patch.object(rs.shutil,'which',return_value='/bin/systemctl'),patch.object(deployment,'require'),patch.object(deployment,'dc',return_value=subprocess.CompletedProcess([],0,rs.json.dumps(config).encode(),b'')),patch.object(rs,'run',side_effect=run) as command,contextlib.redirect_stdout(io.StringIO()):
+                deployment.purge()
+                self.assertTrue(any(c.args[0]==['systemctl','disable','--now','racksmith-manager.service'] for c in command.call_args_list))
+            self.assertFalse(root.exists());self.assertFalse(helper.exists());self.assertFalse(unit.exists());self.assertFalse(wrapper.exists())
+
+    def test_purge_refuses_foreign_volumes_before_removal(self):
+        config={'services':{'app':{},'postgres':{}},'volumes':{name:{'name':'racksmith_'+name} for name in ('app_data','postgres_data')}}
+        with tempfile.TemporaryDirectory() as folder:
+            deployment=rs.Deployment(folder);deployment.values=settings()
+            with patch.object(deployment,'require'),patch.object(deployment,'dc',return_value=subprocess.CompletedProcess([],0,rs.json.dumps(config).encode(),b'')) as dc,patch.object(rs,'run',return_value=subprocess.CompletedProcess([],0,b'[{"Labels":{"com.docker.compose.project":"another-app"}}]',b'')):
+                with self.assertRaisesRegex(rs.DeploymentError,'ownership'):
+                    deployment.purge()
+                self.assertFalse(any(c.args[0]=='down' for c in dc.call_args_list))
+            self.assertTrue(Path(folder).exists())
+
     def test_initial_password_display_is_fresh_and_interactive_only(self):
         class Terminal(io.StringIO):
             def isatty(self):

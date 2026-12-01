@@ -123,7 +123,7 @@ Manual Docker setups without the manager, native LXC installs and local developm
 sudo racksmith uninstall --confirm
 ```
 
-This removes containers and the project network. **Volumes, keys, configuration and backups stay intact.** Run installation again to resume. There is deliberately no automatic data-purge command.
+This removes containers and the project network. **Volumes, keys, configuration and backups stay intact.** Run installation again to resume. For permanent removal, use the full-uninstall command below.
 
 ## Advanced Options
 
@@ -182,3 +182,15 @@ Password fields include a strength estimate, requirements checklist and confirma
 Password validation uses local common-password/English dictionaries and pattern analysis, with explicit rejection of repeated blocks and predictable affixes. New passwords must be rated Good or Strong. No passwords are sent to external scoring or breach-check services. These rules apply to newly chosen passwords; an update does not invalidate existing administrator credentials.
 
 On a fresh interactive Docker installation, the installer prints the browser URL and the generated temporary administrator password after health checks succeed. Rerunning it preserves existing credentials and does not display the password again. Non-interactive or redirected output provides the private retrieval command instead, keeping secrets out of unattended installation logs.
+
+## Full Uninstall Without an Archive
+
+`sudo racksmith uninstall --purge --confirm` permanently removes this RackSmith Compose project, its database/app-data volumes, configuration and backups. It creates no backup or archive. The installed manager and CLI are removed when their installation metadata matches this project. Volume ownership is checked before removal. Ordinary `uninstall --confirm` still retains data.
+
+For older CLI installations, use the current standalone uninstaller:
+
+```bash
+curl -fsSL https://raw.githubusercontent.com/Kaevyx/RackSmith/main/uninstall.sh -o /tmp/racksmith-uninstall.sh && sudo bash /tmp/racksmith-uninstall.sh --purge --confirm
+```
+
+Reinstall separately using the normal installer command.
