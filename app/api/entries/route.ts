@@ -2,6 +2,7 @@ import {sameOrigin} from '@/lib/request-origin';
 import {scheduleFields} from '@/lib/check-schedule';
 import {db,entries} from '@/lib/db';
 import {z} from 'zod';
+import {deleteEntry} from '@/lib/delete-entry.mjs';
 export {updateEntry as PATCH} from './update';
 export const runtime='nodejs';
 const schema=z.object({...scheduleFields,name:z.string().trim().min(1).max(100),kind:z.enum(['server','service']),type:z.string().min(1).max(50),url:z.url().refine(v=>['http:','https:'].includes(new URL(v).protocol),'Use an HTTP or HTTPS URL'),host:z.string().max(100).default(''),description:z.string().max(500).default('')});
@@ -16,5 +17,5 @@ export async function POST(r:Request){
 export async function DELETE(r:Request){
  if(!sameOrigin(r))return Response.json({error:'Origin rejected'},{status:403});
  const id=new URL(r.url).searchParams.get('id');if(!z.uuid().safeParse(id).success)return Response.json({error:'Invalid ID'},{status:400});
- try{await(await db()).query('DELETE FROM entries WHERE id=$1',[id]);return Response.json({ok:true})}catch{return Response.json({error:'Database unavailable'},{status:503})}
+ try{if(!await deleteEntry(await db(),id))return Response.json({error:'This entry has already been deleted.'},{status:404});return Response.json({ok:true})}catch{return Response.json({error:'Could not delete this entry. Check your database connection and try again.'},{status:503})}
 }
