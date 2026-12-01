@@ -5,7 +5,7 @@ import packageInfo from '../package.json';
 import type {ManagementJob,ManagementStatus} from '@/lib/host-manager';
 import type {ReleaseInfo} from '@/lib/update-types';
 import {UK_DATE_TIME} from '@/lib/date-format';
-import UpdateProgress from './update-progress';
+import UpdateModal from './update-modal';
 import ReleaseNotes from './release-notes';
 type Pending={id:string;action:string;targetVersion?:string;reloaded?:boolean;snapshot?:ManagementJob};
 const storageKey='racksmith-pending-job';
@@ -16,13 +16,21 @@ export default function AccountUpdates({section,onAccount}:{section:'account'|'u
  const [error,setError]=useState(''),[message,setMessage]=useState(''),[pending,setPending]=useState(false),[reconnecting,setReconnecting]=useState(false),[dismissed,setDismissed]=useState('');
  const submitted=useRef<Pending|null>(null),form=useRef<HTMLFormElement>(null);
  const notesTarget=useRef<string|undefined>(undefined);
+ const checkInFlight=useRef(false),cooldownUntil=useRef(0);
+ const [cooldown,setCooldown]=useState(0);
+ useEffect(()=>{const timer=setInterval(()=>setCooldown(Math.max(0,Math.ceil((cooldownUntil.current-Date.now())/1000))),500);return()=>clearInterval(timer)},[]);
  const job=management?.job,updateJob=job?.action==='update'&&job.id!==dismissed?job:null;
  const busy=pending||job?.status==='queued'||job?.status==='running';
- const checkUpdates=useCallback(async(notesVersion?:string)=>{
-  const target=notesVersion||notesTarget.current;setChecking(true);try{const r=await fetch('/api/system/updates'+(target?`?notesVersion=${target}`:''),{cache:'no-store'}),data=await r.json();if(!r.ok)throw Error(data.error);setRelease(data)}catch(e){setError((e as Error).message)}finally{setChecking(false)}
+ const checkUpdates=useCallback(async(notesVersion?:string,manual=false)=>{
+  if(checkInFlight.current||manual&&Date.now()<cooldownUntil.current)return;
+  checkInFlight.current=true;
+  if(manual){cooldownUntil.current=Date.now()+15000;setCooldown(15)}
+  const params=new URLSearchParams(),target=notesVersion||notesTarget.current;
+  if(target)params.set('notesVersion',target);if(manual)params.set('manual','1');
+  setChecking(true);try{const r=await fetch('/api/system/updates?'+params,{cache:'no-store'}),data=await r.json();if(!r.ok){if(r.status===429){const seconds=Number(data.retryAfter)||15;cooldownUntil.current=Date.now()+seconds*1000;setCooldown(seconds)}throw Error(data.error)}setRelease(data);setError('')}catch(e){setError((e as Error).message)}finally{checkInFlight.current=false;setChecking(false)}
  },[]);
  useEffect(()=>{
-  try{submitted.current=JSON.parse(sessionStorage.getItem(storageKey)||'null');if(submitted.current){setPending(true);if(submitted.current.snapshot){setManagement({available:true,job:submitted.current.snapshot});setReconnecting(true)}}setDismissed(sessionStorage.getItem('racksmith-dismissed-job')||'')}catch{}
+  try{submitted.current=JSON.parse(sessionStorage.getItem(storageKey)||'null');if(submitted.current){setPending(true);if(submitted.current.snapshot){setManagement({available:true,job:submitted.current.snapshot});setReconnecting(true)}}setDismissed(localStorage.getItem('racksmith-acknowledged-job')||sessionStorage.getItem('racksmith-dismissed-job')||'')}catch{}
   void fetch('/api/auth/status',{cache:'no-store'}).then(r=>r.json()).then(d=>setAuth(d.enabled)).catch(()=>setAuth(false));
   void checkUpdates();const timer=setInterval(()=>void checkUpdates(),60000);return()=>clearInterval(timer);
  },[checkUpdates]);
@@ -66,21 +74,21 @@ export default function AccountUpdates({section,onAccount}:{section:'account'|'u
   }catch(e){setPending(false);setError((e as Error).message)}
  }
  async function logout(){setError('');try{const r=await fetch('/api/auth/logout',{method:'POST'});if(!r.ok)throw Error('Could not log out. Try again.');window.location.assign('/login')}catch(e){setError((e as Error).message)}}
- function dismissJob(){if(job){setDismissed(job.id);try{sessionStorage.setItem('racksmith-dismissed-job',job.id)}catch{}}notesTarget.current=undefined;void checkUpdates()}
+ function dismissJob(){if(job){setDismissed(job.id);try{localStorage.setItem('racksmith-acknowledged-job',job.id);sessionStorage.setItem('racksmith-dismissed-job',job.id)}catch{}}notesTarget.current=undefined;void checkUpdates()}
  const releaseStatus=!release.latest?'Checking for the latest stable release…':release.available?`RackSmith v${release.latest} Is Available`:release.latest===release.current?'You’re up to date.':'You’re running a newer build than the latest stable release.';
  return <section className="panel account-updates-panel">
-  <div className="section-heading"><div><h2>{section==='account'?<><ShieldCheck size={19}/>Account & Security</>:<><Download size={19}/>Application Updates</>}</h2><p>{section==='account'?'Change your administrator password or log out of this installation.':'Automatic release checks every minute while RackSmith is open.'}</p></div>{section==='updates'&&<div className="settings-header-actions">{onAccount&&<button className="secondary" onClick={onAccount}><KeyRound size={15}/>Change Password</button>}<button className="secondary update-check-button" disabled={checking||busy} onClick={()=>{setError('');void checkUpdates()}}><RefreshCw size={15} className={checking?'spin':''}/>{checking?'Checking…':'Check for Updates'}</button></div>}</div>
+  <div className="section-heading"><div><h2>{section==='account'?<><ShieldCheck size={19}/>Account & Security</>:<><Download size={19}/>Application Updates</>}</h2><p>{section==='account'?'Change your administrator password or log out of this installation.':'Automatic release checks every minute while RackSmith is open.'}</p></div>{section==='updates'&&<div className="settings-header-actions">{onAccount&&<button className="secondary" onClick={onAccount}><KeyRound size={15}/>Change Password</button>}<button className="secondary update-check-button" disabled={checking||busy||cooldown>0} onClick={()=>{setError('');void checkUpdates(undefined,true)}}><RefreshCw size={15} className={checking?'spin':''}/>{checking?'Checking…':cooldown>0?`Check Again in ${cooldown}s`:'Check for Updates'}</button></div>}</div>
   <div className="settings-panel-body">
    {error&&<p className="error" role="alert">{error}</p>}
    {message&&<div className="update-success-message" role="status"><CheckCircle2 size={20}/>{message}</div>}
-   {section==='updates'&&updateJob&&<><UpdateProgress job={updateJob} reconnecting={reconnecting}/>{updateJob.status==='completed'&&<><ReleaseNotes release={release}/><button className="primary update-done" onClick={dismissJob}><CheckCircle2 size={16}/>Done</button></>}</>}
+   {section==='updates'&&updateJob&&<UpdateModal job={updateJob} release={release} reconnecting={reconnecting} onAcknowledge={dismissJob}/>}
    {section==='account'?<>
     <div className="account-summary"><div><b>Administrator Access</b><p>{auth===null?'Checking authentication…':auth?'Password Protected':'Authentication is disabled for this local deployment. Set APP_PASSWORD and restart before managing account credentials.'}</p></div>{auth&&<button className="secondary" onClick={()=>void logout()}><LogOut size={15}/>Log Out</button>}</div>
     <h3>Change Administrator Password</h3><p>Your new password is saved to APP_PASSWORD in the host’s .env.docker file. The app restarts and all existing sessions expire. Sign in with the new password.</p>
    </>:<>
     <div className="update-version-row"><div><small>Installed Version</small><strong>v{release.current}</strong></div><div><small>Latest Stable Release</small><strong>{release.latest?`v${release.latest}`:'Checking…'}</strong></div></div>
     <div className={`update-release-status ${release.available?'has-update':release.latest?'is-current':''}`}><span role="status"><ShieldCheck size={17}/>{releaseStatus}</span>{release.url&&<a href={release.url} target="_blank" rel="noreferrer">View Release on GitHub</a>}</div>
-    {release.checkedAt&&<p className="metrics-note">Last Checked: {new Date(release.checkedAt).toLocaleString('en-GB',UK_DATE_TIME)} · Checks Every Minute</p>}
+    {release.checkedAt&&<p className="metrics-note">Last Checked: {new Date(release.checkedAt).toLocaleString('en-GB',UK_DATE_TIME)} · Checks Every Minute{release.fetchedAt&&<> · GitHub Contacted: {new Date(release.fetchedAt).toLocaleString('en-GB',UK_DATE_TIME)}</>}</p>}
     {!completedVersion&&release.latest&&<ReleaseNotes release={release}/>}
     <div className="update-safety-note"><h3>Backed Up Before Every Update</h3><p>Your database and app data are backed up before installation. Progress reconnects after the restart. A matching backup is retained if a database migration needs to be reversed manually.</p></div>
    </>}

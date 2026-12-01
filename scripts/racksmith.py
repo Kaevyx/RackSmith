@@ -21,7 +21,7 @@ import time
 from urllib.parse import urlsplit
 from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 
-DEFAULT_IMAGE = 'ghcr.io/kaevyx/racksmith:1.0.7'
+DEFAULT_IMAGE = 'ghcr.io/kaevyx/racksmith:1.0.8'
 KEYS = {'APP_IMAGE', 'POSTGRES_PASSWORD', 'APP_PASSWORD', 'PUBLIC_URL', 'BIND_ADDRESS', 'APP_PORT', 'TZ'}
 
 

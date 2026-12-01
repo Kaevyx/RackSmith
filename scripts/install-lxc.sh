@@ -70,6 +70,7 @@ CREATE DATABASE racksmith OWNER racksmith;
 SQL
   cat > /etc/racksmith/environment <<ENV
 NODE_ENV=production
+RACKSMITH_BUNDLED_POSTGRES=1
 NEXT_TELEMETRY_DISABLED=1
 DATABASE_URL=postgresql://racksmith:$db_password@127.0.0.1:5432/racksmith
 APP_PASSWORD=$app_password
@@ -80,6 +81,22 @@ TZ=Europe/London
 ENV
   chmod 600 /etc/racksmith/environment
   unset db_password app_password
+fi
+
+# Provision the bundled monitor as PostgreSQL administrator, without granting
+# role-management privileges to the application database account.
+if ! grep -q '^BUNDLED_POSTGRES_MONITOR_USER=' /etc/racksmith/environment; then
+  monitor_user="racksmith_monitor_$(openssl rand -hex 6)"
+  monitor_password=$(openssl rand -hex 32)
+  runuser -u postgres -- psql -v ON_ERROR_STOP=1 >/dev/null <<SQL
+CREATE ROLE $monitor_user LOGIN PASSWORD '$monitor_password' NOSUPERUSER NOCREATEDB NOCREATEROLE NOREPLICATION CONNECTION LIMIT 5;
+GRANT pg_monitor TO $monitor_user;
+GRANT CONNECT ON DATABASE racksmith TO $monitor_user;
+ALTER ROLE $monitor_user SET default_transaction_read_only=on;
+ALTER ROLE $monitor_user SET statement_timeout='5s';
+SQL
+  printf '\nRACKSMITH_BUNDLED_POSTGRES=1\nBUNDLED_POSTGRES_MONITOR_USER=%s\nBUNDLED_POSTGRES_MONITOR_PASSWORD=%s\n' "$monitor_user" "$monitor_password" >> /etc/racksmith/environment
+  unset monitor_password monitor_user
 fi
 
 echo "Building RackSmith $version. The running release stays online during the build."

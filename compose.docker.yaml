@@ -17,7 +17,7 @@ services:
       timeout: 5s
       retries: 12
   app:
-    image: ${APP_IMAGE:-ghcr.io/kaevyx/racksmith:1.0.7}
+    image: ${APP_IMAGE:-ghcr.io/kaevyx/racksmith:1.0.8}
     restart: unless-stopped
     init: true
     stop_grace_period: 15s
@@ -28,6 +28,7 @@ services:
       DATABASE_URL: postgresql://homelab:${POSTGRES_PASSWORD:?Generate .env.docker first}@postgres:5432/homelab
       APP_PASSWORD: ${APP_PASSWORD:?Set an administrator password of at least 16 characters}
       PUBLIC_URL: ${PUBLIC_URL:-http://localhost:3000}
+      RACKSMITH_BUNDLED_POSTGRES: '1'
       TZ: ${TZ:-Europe/London}
     ports:
       - "${BIND_ADDRESS:-127.0.0.1}:${APP_PORT:-3000}:3000"

@@ -16,11 +16,11 @@ Download `compose.docker.yaml` from the repository into an empty folder. Generat
 
 ```sh
 umask 077
-test ! -e .env.docker && docker run --rm ghcr.io/kaevyx/racksmith:1.0.7 generate-config > .env.docker
+test ! -e .env.docker && docker run --rm ghcr.io/kaevyx/racksmith:1.0.8 generate-config > .env.docker
 docker compose --env-file .env.docker -f compose.docker.yaml up -d
 ```
 
-Open http://localhost:3000. The generated `APP_PASSWORD` in `.env.docker` is your sign-in password. Keep that file private. On PowerShell, use `if (!(Test-Path .env.docker)) { docker run --rm ghcr.io/kaevyx/racksmith:1.0.7 generate-config | Set-Content -Encoding ascii .env.docker }`; protect it with your account’s filesystem permissions. Do not run the generate command over an existing configuration file: it replaces the generated passwords. The generated database password is hex, so it can safely appear in a PostgreSQL URL. If you choose your own database password, URL-encode reserved characters in the app's connection string.
+Open http://localhost:3000. The generated `APP_PASSWORD` in `.env.docker` is your sign-in password. Keep that file private. On PowerShell, use `if (!(Test-Path .env.docker)) { docker run --rm ghcr.io/kaevyx/racksmith:1.0.8 generate-config | Set-Content -Encoding ascii .env.docker }`; protect it with your account’s filesystem permissions. Do not run the generate command over an existing configuration file: it replaces the generated passwords. The generated database password is hex, so it can safely appear in a PostgreSQL URL. If you choose your own database password, URL-encode reserved characters in the app's connection string.
 
 The default port binding is loopback-only. For access from other devices on a trusted LAN/VPN, edit `.env.docker`:
 
@@ -81,7 +81,7 @@ For a private CA, mount a PEM bundle read-only and set `NODE_EXTRA_CA_CERTS=/run
 
 ## Image selection and updates
 
-The guided installer pins stable release `1.0.7` by default. `:latest` follows stable releases and can change when pulled; `:edge` follows development. `:1.0.3` selects a release, `:sha-…` selects a build's short commit tag, and `@sha256:…` pins an immutable manifest digest. Use a digest for strict reproducibility. Updates never choose a new application version automatically.
+The guided installer pins stable release `1.0.8` by default. `:latest` follows stable releases and can change when pulled; `:edge` follows development. `:1.0.3` selects a release, `:sha-…` selects a build's short commit tag, and `@sha256:…` pins an immutable manifest digest. Use a digest for strict reproducibility. Updates never choose a new application version automatically.
 
 For managed Linux installations:
 
@@ -136,3 +136,11 @@ Before the first public release: confirm the owner is Kaevyx, choose the version
 | TZ | IANA timezone; installer defaults to UTC and accepts e.g. Europe/London. |
 
 The installer creates all seven settings. Manual Compose uses its template defaults for omitted non-secret values. PostgreSQL port 5432 is not published. The container loopback address is separate from the Docker host's LAN address.
+
+## Automatic PostgreSQL Monitoring
+
+Bundled deployments register their PostgreSQL server and enable its dashboard widget automatically, including on upgrade. A dedicated account receives `pg_monitor`, a connection limit, read-only defaults and a statement timeout. Its random password is encrypted with the persistent integration key in `/data`. Existing monitoring connections are preserved. The app never returns credentials with dashboard metrics.
+
+Use **Arrange Widgets** to hide or restore PostgreSQL Monitoring. Hiding it leaves the connection intact. Deleting its server removes the connection; a startup marker preserves that intentional removal. Re-add and link a PostgreSQL server through Connection Settings to reconnect. Preserve both database and app-data volumes when upgrading.
+
+Manual update checks have a shared 15-second cooldown. The UI distinguishes the last completed check from the last GitHub contact; automatic checks reuse release metadata for up to one minute.

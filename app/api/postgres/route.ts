@@ -1,8 +1,6 @@
-import {db} from '@/lib/db';
-import {postgresConfig,postgresPool} from '@/lib/postgres-config';
-import {sampleDatabase} from '@/lib/postgres-sample.mjs';
+import {postgresMonitoring} from '@/lib/postgres-monitor';
 import {sameOrigin} from '@/lib/request-origin';
 export const dynamic='force-dynamic';
-async function snapshot(includeQueryText=false){let p;try{p=await postgresPool();const data=await sampleDatabase(p,includeQueryText);const config=await postgresConfig();const history=(await(await db()).query("SELECT sampled_at,metrics FROM database_samples WHERE target=$1 ORDER BY sampled_at DESC LIMIT 288",[`${config.host}:${config.port}/${config.database}`])).rows;return Response.json({...data,history:history.reverse()},{headers:{'Cache-Control':'no-store'}})}catch{return Response.json({error:'Could not read PostgreSQL metrics. Check the monitoring account, database, TLS, and pg_monitor permissions.'},{status:503})}finally{await p?.end()}}
-export async function GET(){return snapshot()}
-export async function POST(r:Request){if(!sameOrigin(r))return Response.json({error:'Origin rejected'},{status:403});const body=await r.json().catch(()=>null);if(body?.includeQueryText!==true)return Response.json({error:'Explicit query-text request required.'},{status:400});return snapshot(true)}
+async function snapshot(refresh=false,includeQueryText=false){try{const data=await postgresMonitoring({refresh,includeQueryText});if(!data)return Response.json({configured:false,error:'PostgreSQL monitoring is not connected. Link a PostgreSQL server in Connection Settings.'},{status:409});return Response.json(data,{headers:{'Cache-Control':'no-store'}})}catch{return Response.json({error:'Could not read PostgreSQL metrics. Check the monitoring account, database, TLS, and pg_monitor permissions.'},{status:503,headers:{'Cache-Control':'no-store'}})}}
+export async function GET(r:Request){return snapshot(new URL(r.url).searchParams.get('refresh')==='1')}
+export async function POST(r:Request){if(!sameOrigin(r))return Response.json({error:'Origin rejected'},{status:403});const body=await r.json().catch(()=>null);if(body?.includeQueryText!==true)return Response.json({error:'Explicit query-text request required.'},{status:400});return snapshot(true,true)}

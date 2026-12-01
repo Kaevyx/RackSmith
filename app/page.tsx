@@ -18,6 +18,7 @@ import SettingsPage from './settings-page';
 
 
 
+import PostgresWidget from './postgres-widget';
 import DashboardLayout,{DashboardWidget} from './dashboard-layout';
 import ScheduleBadge from './schedule-badge';
 import CheckScheduleFields from './check-schedule-fields';
@@ -85,6 +86,7 @@ export default function Home(){
  {(tab==='Overview'||tab==='Monitoring')&&<WorkerStatus/>}{tab==='Monitoring'?<MonitoringHub onReload={load} onDelete={requestDelete} items={items} selectedId={monitorTarget} onSettings={(id)=>openSettings(id||null)} onEdit={edit} onSelect={openMonitoring} onCheck={check} busy={busy} connected={!!connected} loading={loading}/>:tab==='Settings'?<SettingsPage section={settingsSection} onSection={setSettingsSection} items={items} workspace={workspace} onWorkspace={setWorkspace} connected={!!connected} onReload={load} target={settingsTarget} onTarget={setSettingsTarget} onAdd={type=>add(type,type==='UniFi'?'service':'server')} onOverview={openMonitoring} onEdit={edit}/>:tab==='Integrations'?<section className="panel"><div className="section-heading"><div><h2>Service Catalog</h2><p>Add a console to your workspace. API controls can be integrated separately.</p></div></div><div className="catalog">{templates.map(t=><button key={t.type} onClick={()=>add(t.type)}><span style={{color:t.color}}><t.icon size={30}/></span><h3>{t.type}</h3><p>{t.description}</p><small>Add to homelab <Plus size={14}/></small></button>)}</div></section>:<DashboardLayout enabled={tab==='Overview'}>
  {tab==='Overview'&&items.some(x=>x.favorite)&&<DashboardWidget widgetId="favorites" title="Quick Access"><section className="favorites-strip" aria-label="Favorite Consoles"><div><Star size={15}/><b>Quick access</b></div>{items.filter(x=>x.favorite).map(x=><a key={x.id} href={x.url} target="_blank" rel="noreferrer"><span className={`dot ${x.status==='online'?'green':''}`}/>{x.name}<ArrowUpRight size={13}/></a>)}</section></DashboardWidget>}
  {tab==='Overview'&&<DashboardWidget widgetId="health" title="Infrastructure Health"><HealthOverview items={items} loading={loading}/></DashboardWidget>}
+ {tab==='Overview'&&<DashboardWidget widgetId="postgres" title="PostgreSQL Monitoring"><PostgresWidget inventoryKey={items.filter(x=>x.type==='PostgreSQL').map(x=>x.id).join(',')} onOpen={()=>openMonitoring('postgres')} onSettings={()=>{setSettingsTarget(items.find(x=>x.type==='PostgreSQL')?.id||null);setSettingsSection('connections');setTab('Settings')}}/></DashboardWidget>}
  {tab==='Overview'&&<DashboardWidget widgetId="watchlist" title="Watchlist & Cluster"><MonitoringPreview items={items} onOpen={()=>openMonitoring()} onEntry={openMonitoring}/></DashboardWidget>}
  {tab==='Overview'&&connected&&<DashboardWidget widgetId="insights" title="Issues & Activity"><MonitoringInsights items={items} onEntry={openMonitoring}/></DashboardWidget>}
  {tab==='Overview'&&connected&&<DashboardWidget widgetId="certificates" title="HTTPS Certificates"><CertificatePanel compact onEntry={openMonitoring}/></DashboardWidget>}

@@ -1,0 +1,12 @@
+import assert from 'node:assert/strict';
+import {createSnapshotCache} from '../lib/snapshot-cache.mjs';
+let time=0,calls=0;const cache=createSnapshotCache({now:()=>time}),load=async()=>({sample:++calls});
+const [a,b]=await Promise.all([cache('db1',load),cache('db1',load)]);assert.equal(a,b);assert.equal(calls,1);
+time=4000;await cache('db1',load,true);assert.equal(calls,1);
+time=5000;await cache('db1',load,true);assert.equal(calls,2);
+time=15000;await cache('db1',load);assert.equal(calls,2);
+time=20000;await cache('db1',load);assert.equal(calls,3);
+await cache('db2',load);assert.equal(calls,4);
+await assert.rejects(cache('failed',async()=>{throw Error('Unavailable')}));
+assert.deepEqual(await cache('failed',load),{sample:5});
+console.log('Monitoring cache coalescing, refresh cooldown, expiry, config changes and failure recovery passed.');

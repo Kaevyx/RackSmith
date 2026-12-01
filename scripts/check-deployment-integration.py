@@ -26,7 +26,7 @@ with tempfile.TemporaryDirectory(prefix='racksmith-check-') as folder:
         assert deployment.values['POSTGRES_PASSWORD'] != rs.read_config(backup/'.env.docker')['POSTGRES_PASSWORD']
         deployment.dc('exec','-T','postgres','psql','-U','homelab','-d','homelab',data=b'DELETE FROM entries;')
         deployment.restore(backup,True)
-        count=deployment.dc('exec','-T','postgres','psql','-U','homelab','-d','homelab','-tAc','SELECT count(*) FROM entries').stdout.strip()
+        count=deployment.dc('exec','-T','postgres','psql','-U','homelab','-d','homelab','-tAc',"SELECT count(*) FROM entries WHERE name='Deployment Fixture'").stdout.strip()
         assert count == b'1', 'Restore lost inventory fixture'
         saved_keys=json.loads((backup/'keys.json').read_text())
         export="const f=require('fs');process.stdout.write(JSON.stringify(Object.fromEntries(['integration-key','session-key'].map(n=>[n,f.readFileSync('/data/'+n,'utf8').trim()]))))"
@@ -38,7 +38,7 @@ with tempfile.TemporaryDirectory(prefix='racksmith-check-') as folder:
         deployment.dc('down')
         assert rs.run(['docker','volume','ls','-q','--filter','label=com.docker.compose.project='+project]).stdout.strip(), 'Uninstall deleted volumes'
         deployment.healthy()
-        assert deployment.dc('exec','-T','postgres','psql','-U','homelab','-d','homelab','-tAc','SELECT count(*) FROM entries').stdout.strip() == b'1'
+        assert deployment.dc('exec','-T','postgres','psql','-U','homelab','-d','homelab','-tAc',"SELECT count(*) FROM entries WHERE name='Deployment Fixture'").stdout.strip() == b'1'
         print('PASS: fresh install, idempotent rerun, backup, database rotation, restore inventory/keys, administrator reset/login, diagnostics, uninstall preserving volumes, reinstall.')
     finally:
         # Only this randomly named fixture project is removed, never the user's stack.

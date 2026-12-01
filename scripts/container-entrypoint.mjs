@@ -2,8 +2,10 @@ import {mkdir,readFile,writeFile} from 'node:fs/promises';
 import {randomBytes} from 'node:crypto';
 import {spawn} from 'node:child_process';
 import {join} from 'node:path';
+import {Pool} from 'pg';
+import {isBundledPostgres,provisionBundledPostgres} from '../lib/bundled-postgres.mjs';
 if(process.argv[2]==='generate-config'){
- console.log(['# Generated private configuration. Do not commit this file.','APP_IMAGE=ghcr.io/kaevyx/racksmith:1.0.7',`POSTGRES_PASSWORD=${randomBytes(24).toString('hex')}`,`APP_PASSWORD=${randomBytes(24).toString('base64url')}`,'PUBLIC_URL=http://localhost:3000','BIND_ADDRESS=127.0.0.1','APP_PORT=3000','TZ=UTC'].join('\n'));process.exit(0);
+ console.log(['# Generated private configuration. Do not commit this file.','APP_IMAGE=ghcr.io/kaevyx/racksmith:1.0.8',`POSTGRES_PASSWORD=${randomBytes(24).toString('hex')}`,`APP_PASSWORD=${randomBytes(24).toString('base64url')}`,'PUBLIC_URL=http://localhost:3000','BIND_ADDRESS=127.0.0.1','APP_PORT=3000','TZ=UTC'].join('\n'));process.exit(0);
 }
 if(!process.env.DATABASE_URL){console.error('Set DATABASE_URL or use the supplied Docker Compose configuration.');process.exit(1)}
 if(!process.env.APP_PASSWORD||process.env.APP_PASSWORD.length<16){console.error('Set APP_PASSWORD to at least 16 characters before starting the container.');process.exit(1)}
@@ -17,6 +19,10 @@ async function persistentKey(name,env){const file=join(data,name);await mkdir(da
  process.env[env]=value;
 }
 try{await persistentKey('integration-key','INTEGRATION_ENCRYPTION_KEY');await persistentKey('session-key','AUTH_SESSION_SECRET')}catch{console.error('Could not initialise persistent keys. Check /data permissions and configured keys. Never replace keys for an existing database.');process.exit(1)}
+if(isBundledPostgres()){
+ const bootstrap=new Pool({connectionString:process.env.DATABASE_URL,max:1,connectionTimeoutMillis:5000});
+ try{await provisionBundledPostgres(bootstrap,{databaseUrl:process.env.DATABASE_URL,encryptionKey:process.env.INTEGRATION_ENCRYPTION_KEY,publicUrl:process.env.PUBLIC_URL});console.log('PostgreSQL monitoring defaults checked. Existing connections and removals were preserved.')}catch{console.error('Automatic PostgreSQL monitoring setup was unavailable. Check database permissions and restart after fixing the connection.')}finally{await bootstrap.end()}
+}
 process.env.HOSTNAME='0.0.0.0';process.env.PORT=process.env.PORT||'3000';
 const children=new Set(),retries=new Set();let stopping=false;
 function start(script,essential=false){const child=spawn(process.execPath,[script],{stdio:'inherit',env:process.env});children.add(child);child.on('error',()=>{console.error('A container component could not start.');stop(1)});child.on('exit',code=>{children.delete(child);if(stopping)return;if(essential){stop(code||1);return}if(code){console.error('Background component stopped; restarting in five seconds.');const timer=setTimeout(()=>{retries.delete(timer);start(script)},5000);retries.add(timer)}})}
