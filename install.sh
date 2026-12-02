@@ -10,6 +10,7 @@ for dependency in python3 curl; do
   fi
 done
 python3 -c 'import sys; assert sys.version_info >= (3,9)' || { echo 'Python 3.9+ is required.' >&2; exit 1; }
+python3 -c 'from zoneinfo import ZoneInfo; ZoneInfo("Europe/London")' || { echo 'Timezone data is required. Ubuntu/Debian: sudo apt-get install tzdata; Alpine: sudo apk add tzdata' >&2; exit 1; }
 case $(uname -m) in x86_64|aarch64|arm64) ;; *) echo 'Supported architectures: amd64 and arm64.' >&2; exit 1 ;; esac
 bundle=$(mktemp -d)
 trap 'rm -rf -- "$bundle"' EXIT

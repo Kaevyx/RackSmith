@@ -5,7 +5,7 @@ import {authEnabled,sessionCookie,setupSessionCookie,validAdministratorSession} 
 export async function authenticatedAdmin(){const jar=await cookies();return authEnabled()&&validAdministratorSession(jar.get(sessionCookie)?.value,jar.get(setupSessionCookie)?.value)}
 export type ManagementJob={id:string;action:'password'|'update'|'restart'|'backup';status:'queued'|'running'|'completed'|'failed';message:string;startedAt:string;stage?:string;failedStage?:string;targetVersion?:string;downloadedBytes?:number;totalBytes?:number;downloadPercent?:number|null;completedAt?:string};
 export type ManagementStatus={available:boolean;protocol?:number;capabilities?:string[];job?:ManagementJob|null;error?:string};
-export async function managerRequest(path:'/status'|'/jobs'|'/runtime'|'/backups'|'/backups/save'|'/backups/delete',body?:unknown):Promise<ManagementStatus&{job?:ManagementJob|null;container?:ContainerRuntime}>{
+export async function managerRequest(path:'/status'|'/jobs'|'/runtime'|'/backups'|'/backups/save'|'/backups/delete'|'/backup-schedule',body?:unknown):Promise<ManagementStatus&{job?:ManagementJob|null;container?:ContainerRuntime}>{
  const directory=process.env.RACKSMITH_MANAGEMENT_DIR||'/run/racksmith-management';
  const token=(await readFile(`${directory}/token`,'utf8')).trim();
  if(!/^[a-f0-9]{64}$/.test(token))throw Error('Host management is unavailable.');

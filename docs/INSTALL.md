@@ -79,7 +79,7 @@ In advanced mode, choose **local**, **lan** or **proxy** when prompted:
 
 The installer generates strong credentials, writes `/opt/racksmith/.env.docker` with mode `600`, validates it, checks the host port, pulls the pinned image and waits for database/app readiness. PostgreSQL has **no published host port**. All application integrations start empty.
 
-The default application image is the published stable `1.0.20` release. Use `--image ghcr.io/kaevyx/racksmith:VERSION` for another published release, or `--image ghcr.io/kaevyx/racksmith@sha256:DIGEST` for an immutable image. See [image selection](DOCKER.md#image-selection-and-updates).
+The default application image is the published stable `1.0.21` release. Use `--image ghcr.io/kaevyx/racksmith:VERSION` for another published release, or `--image ghcr.io/kaevyx/racksmith@sha256:DIGEST` for an immutable image. See [image selection](DOCKER.md#image-selection-and-updates).
 
 Rerunning installation preserves the original URL, image, credentials and volumes. A failed startup retains configuration so it can be resumed. If containers/volumes already exist without their original environment file, installation refuses to invent replacement passwords. Restore the original file first.
 
@@ -120,6 +120,10 @@ All managed backups use `<installation directory>/backups` (normally `/opt/racks
 
 **Create Installation Backup** asks for the current administrator password. It uses the same backup command as the CLI, briefly pauses the app and shows progress while reconnecting. Full backup downloads are `.tar.gz` archives containing the named backup directory; extract it on the host before using the restore command below. Installation restore remains an explicit host command and creates a safety backup first.
 
+**Backup Schedule** supports daily or weekly inventory JSON, full installation, or combined backups in an explicit IANA timezone. Schedules are disabled until an administrator saves and enables them with their current password. The host manager runs them every 30 seconds without requiring an open dashboard. It stores schedule settings privately without saving the entered password. Timezone data must be installed on the host (`sudo apt-get install tzdata` on Debian/Ubuntu).
+
+The page shows the next run and keeps completion reports for the latest 100 manual or scheduled runs. Reports show success or failure, completion time, saved backup identifiers, real file sizes, and inventory counts or the exact installation files included. The notification bell and slide-in alerts link to these reports. Full backups briefly pause the app. Inventory JSON excludes credentials, history and browser-only dashboard layouts. A missed schedule runs once when the manager returns; it does not replay every missed day. Active deployment operations take priority. Spring-forward times move to the corresponding valid later time; an autumn repeated time runs once. Disabling a schedule prevents future runs and does not cancel a backup already running. Files remain until explicitly deleted; scheduling does not enable automatic retention deletion.
+
 The library requires the updated Linux host manager. Rerun the installer on an existing Docker host to update it. Manual Docker and native LXC deployments can still download inventory exports, but these are clearly marked Download Only and are not saved to a second server directory. Full installation backups contain credentials and encryption keys. Downloads require an authenticated administrator and are never included in dashboard metadata.
 
 
@@ -155,7 +159,7 @@ For existing Docker installations, run the updated installer once with the origi
 cd ~
 curl -fsSL https://raw.githubusercontent.com/Kaevyx/RackSmith/main/install.sh -o racksmith-install.sh &&
 sudo bash racksmith-install.sh --advanced
-sudo racksmith update --image ghcr.io/kaevyx/racksmith:1.0.20
+sudo racksmith update --image ghcr.io/kaevyx/racksmith:1.0.21
 ```
 
 Future stable updates can then be installed from Settings → Updates. For custom directories/projects use the same installer flags as before. `sudo racksmith enable-management` can re-enable the socket/service after restoring an installation. The manager remembers the most recent job and reports an interrupted job as failed on restart; run `racksmith doctor` before retrying.

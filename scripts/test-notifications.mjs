@@ -11,3 +11,5 @@ assert.deepEqual(newHealthEvents([recovery,offline,first],new Set(['1'])).map(e=
 assert.deepEqual(newHealthEvents([recovery,offline,first],new Set(['1','2','3'])),[]);
 const certificate={...first,kind:'certificate',status:'warning',error:'Certificate expires within 7 days.'};assert.match(eventTitle(certificate),/Certificate Alert/);assert.equal(eventDescription(certificate),'Certificate expires within 7 days.');
 console.log('Notification tests passed: first checks, outage/recovery labels, new-event ordering, and replay suppression.');
+
+const backup={...first,kind:'backup',name:'Scheduled Backup',error:'Backup completed successfully.'};assert.match(eventTitle(backup),/Completed Successfully/);assert.equal(eventDescription(backup),backup.error);assert.match(eventTitle({...backup,status:'warning'}),/Failed/);

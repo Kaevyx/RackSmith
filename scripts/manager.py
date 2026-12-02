@@ -4,6 +4,7 @@ import contextlib
 import tarfile
 import urllib.parse
 import datetime
+from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 import fcntl
 import hmac
 import http.server
@@ -83,6 +84,32 @@ class BackupLibrary:
         return {'deleted':True}
 
 
+def validate_schedule(data):
+    if not isinstance(data,dict) or type(data.get('enabled')) is not bool or data.get('frequency') not in ('daily','weekly') or data.get('kind') not in ('inventory','installation','both'):
+        raise rs.DeploymentError('Choose a backup type and daily or weekly schedule.')
+    if not isinstance(data.get('time'),str) or not re.fullmatch(r'(?:[01]\d|2[0-3]):[0-5]\d',data['time']):
+        raise rs.DeploymentError('Choose a valid backup time.')
+    if type(data.get('weekday')) is not int or not 0<=data['weekday']<=6:
+        raise rs.DeploymentError('Choose a weekday.')
+    try: ZoneInfo(data.get('timeZone',''))
+    except (ValueError,TypeError,ZoneInfoNotFoundError): raise rs.DeploymentError('Choose a valid IANA timezone.') from None
+    return {key:data[key] for key in ('enabled','frequency','kind','time','weekday','timeZone')}
+
+
+def next_backup_run(config, now):
+    if not config['enabled']: return None
+    zone=ZoneInfo(config['timeZone']);local=now.astimezone(zone)
+    hour,minute=map(int,config['time'].split(':'))
+    for offset in range(9):
+        date=local.date()+datetime.timedelta(days=offset)
+        if config['frequency']=='weekly' and date.weekday()!=config['weekday']: continue
+        # During a spring-forward gap, move forward to the corresponding valid time.
+        # A fall-back time runs only once (first occurrence).
+        candidate=datetime.datetime.combine(date,datetime.time(hour,minute),zone).astimezone(datetime.timezone.utc)
+        if candidate>now: return candidate.isoformat()
+    raise rs.DeploymentError('Could not calculate the next backup time.')
+
+
 class Manager:
     def __init__(self, root, project):
         self.root, self.project = Path(root).resolve(), project
@@ -98,6 +125,12 @@ class Manager:
             raise rs.DeploymentError('Invalid saved manager token.')
         os.chown(self.token_file,1001,1001)
         os.chmod(self.token_file,0o400)
+        self.schedule_lock = threading.Lock()
+        self.stop_scheduler = threading.Event()
+        self.schedule_file = self.directory/'backup-schedule.json'
+        self.runs_file = self.directory/'backup-runs.json'
+        self.schedule = json.loads(self.schedule_file.read_text()) if self.schedule_file.exists() else dict(enabled=False,frequency='daily',kind='installation',time='02:00',weekday=6,timeZone='Europe/London',nextRunAt=None)
+        self.backup_runs = json.loads(self.runs_file.read_text()) if self.runs_file.exists() else []
         self.lock = threading.Lock()
         self.backup_cache = None
         self.runtime_cache = None
@@ -111,12 +144,67 @@ class Manager:
             if self.job.get('status') in ('queued','running'):
                 self.job.update(status='failed',message='Manager restarted during an operation. Run racksmith doctor before retrying.')
                 self.save()
+                if self.job.get('action')=='backup':
+                    try:self.record_backup()
+                    except Exception:pass
 
     def save(self):
         rs.atomic_write(self.status_file,json.dumps(self.job).encode())
 
     def status(self):
-        return {'available':True,'protocol':4,'capabilities':['runtime','restart','backups'],'job':self.job}
+        return {'available':True,'protocol':5,'capabilities':['runtime','restart','backups','backup-schedules'],'job':self.job}
+
+    def schedule_status(self):
+        return {'available':True,'schedule':dict(self.schedule),'runs':list(self.backup_runs)}
+
+    def set_schedule(self, data):
+        values=rs.read_config(self.root/'.env.docker')
+        password=data.get('currentPassword')
+        if not isinstance(password,str) or not hmac.compare_digest(password.encode(),values['APP_PASSWORD'].encode()):
+            raise rs.DeploymentError('Current password is incorrect.')
+        config=validate_schedule(data)
+        with self.schedule_lock:
+            config['nextRunAt']=next_backup_run(config,datetime.datetime.now(datetime.timezone.utc))
+            rs.atomic_write(self.schedule_file,json.dumps(config).encode())
+            self.schedule=config
+        return self.schedule_status()
+
+    def tick_schedule(self, now=None):
+        now=now or datetime.datetime.now(datetime.timezone.utc)
+        with self.schedule_lock:
+            config=self.schedule
+            if not config.get('enabled') or not config.get('nextRunAt') or datetime.datetime.fromisoformat(config['nextRunAt'])>now: return
+            if self.job and self.job.get('status') in ('queued','running'): return
+            previous=dict(config)
+            config=dict(config,nextRunAt=next_backup_run(config,now))
+            rs.atomic_write(self.schedule_file,json.dumps(config).encode());self.schedule=config
+            try:
+                values=rs.read_config(self.root/'.env.docker')
+                self.submit({'action':'backup','backupKind':config['kind'],'currentPassword':values['APP_PASSWORD']},scheduled=True)
+            except Exception:
+                rs.atomic_write(self.schedule_file,json.dumps(previous).encode());self.schedule=previous
+
+    def scheduler(self):
+        while not self.stop_scheduler.wait(30):
+            try: self.tick_schedule()
+            except Exception: pass  # Private configuration and passwords never enter logs.
+
+    def record_backup(self, job=None):
+        job=job or self.job
+        record={key:job.get(key) for key in ('id','status','startedAt','completedAt','message','backupKind','source','backupIds')}
+        record['completedAt']=record['completedAt'] or datetime.datetime.now(datetime.timezone.utc).isoformat()
+        record['contents']=[]
+        library=BackupLibrary(self.root)
+        for identifier in job.get('backupIds',[]):
+            path=library.path(identifier)
+            if path.is_dir():
+                record['contents'].append({'kind':'installation','id':identifier,'files':[{'name':x.name,'bytes':x.stat().st_size} for x in path.iterdir()]})
+            else:
+                data=json.loads(path.read_text())
+                record['contents'].append({'kind':'inventory','id':identifier,'bytes':path.stat().st_size,'servers':sum(x.get('kind')=='server' for x in data['entries']),'services':sum(x.get('kind')=='service' for x in data['entries']),'workspace':bool(data.get('workspace')),'connectionLinks':len(data.get('connections',[]))})
+        with self.lock:
+            self.backup_runs=([record]+[x for x in self.backup_runs if x['id']!=record['id']])[:100]
+            rs.atomic_write(self.runs_file,json.dumps(self.backup_runs).encode())
 
     def runtime(self):
         with self.runtime_lock:
@@ -142,11 +230,12 @@ class Manager:
         self.job.update(stage=stage,message=message,updatedAt=datetime.datetime.now(datetime.timezone.utc).isoformat(),**details)
         self.save()
 
-    def submit(self, data):
+    def submit(self, data, scheduled=False):
         if not isinstance(data,dict) or data.get('action') not in ('password','update','restart','backup'):
             raise rs.DeploymentError('Unsupported management action.')
+        if data.get('action')=='backup' and data.get('backupKind','installation') not in ('inventory','installation','both'): raise rs.DeploymentError('Invalid backup type.')
         with self.lock:
-            if self.job and self.job['status'] in ('queued','running'):
+            if (self.thread and self.thread.is_alive()) or (self.job and self.job['status'] in ('queued','running')):
                 raise rs.DeploymentError('A deployment operation is already running.')
             if time.monotonic()-self.window > 300:
                 self.attempts,self.window=0,time.monotonic()
@@ -165,6 +254,7 @@ class Manager:
                     raise rs.DeploymentError('Choose a different password.')
             self.attempts=0
             self.job={'id':secrets.token_hex(16),'action':data['action'],'status':'queued','stage':'queued','message':'Operation queued.','targetVersion':data.get('version'),'startedAt':datetime.datetime.now(datetime.timezone.utc).isoformat()}
+            if data['action']=='backup':self.job.update(backupKind=data.get('backupKind','installation'),source='scheduled' if scheduled else 'manual',backupIds=[])
             self.save()
             # Passwords live only in this worker's memory until written atomically to the host env.
             self.thread=threading.Thread(target=self.work,args=(dict(data),),daemon=True)
@@ -193,7 +283,16 @@ class Manager:
                     deployment.rotate(password=data['newPassword'])
                 elif data['action']=='backup':
                     self.report('backup','Creating a private installation backup. RackSmith will briefly reconnect.')
-                    self.job['backupId']=deployment.backup().name
+                    kind=data.get('backupKind','installation')
+                    if kind in ('inventory','both'):
+                        self.report('backup','Exporting saved servers, services and workspace settings.')
+                        script="import pg from 'pg';import {exportInventory} from './lib/inventory-export.mjs';const pool=new pg.Pool({connectionString:process.env.DATABASE_URL,connectionTimeoutMillis:10000});const client=await pool.connect();try{process.stdout.write(JSON.stringify(await exportInventory(client)))}finally{client.release();await pool.end()}"
+                        inventory=json.loads(deployment.dc('exec','-T','app','node','--input-type=module','-e',script).stdout)
+                        result=BackupLibrary(self.root).save_inventory(inventory)
+                        self.job.setdefault('backupIds',[]).append(result['id'])
+                    if kind in ('installation','both'):
+                        self.job['backupId']=deployment.backup().name
+                        self.job.setdefault('backupIds',[]).append(self.job['backupId'])
                     self.backup_cache=None
                 elif data['action']=='restart':
                     self.report('restarting','Restarting only the RackSmith application container.')
@@ -211,13 +310,18 @@ class Manager:
                     if not re.fullmatch(r'\d+\.\d+\.\d+',current) or tuple(map(int,version.split('.'))) <= tuple(map(int,current.split('.'))):
                         raise rs.DeploymentError('This installation is already at or ahead of the latest stable release.')
                     deployment.update('ghcr.io/kaevyx/racksmith:'+version)
-                self.job.update(status='completed',stage='complete',completedAt=datetime.datetime.now(datetime.timezone.utc).isoformat(),message='Password saved. Sign in with your new password.' if data['action']=='password' else 'RackSmith restarted and health checks passed.' if data['action']=='restart' else 'Installation backup completed.' if data['action']=='backup' else 'Update installed and health checks passed.')
+                self.job.update(status='completed',stage='complete',completedAt=datetime.datetime.now(datetime.timezone.utc).isoformat(),message='Password saved. Sign in with your new password.' if data['action']=='password' else 'RackSmith restarted and health checks passed.' if data['action']=='restart' else 'Backup completed successfully. View the saved contents in Backup Library.' if data['action']=='backup' else 'Update installed and health checks passed.')
         except Exception:
             # No raw Docker output, exceptions, request body or passwords in logs/status.
             self.job.update(status='failed',message='Operation failed. Run racksmith doctor. The CLI retains recovery configuration and update backups; check the host before retrying.')
         finally:
             data.clear()
             self.save()
+            if self.job.get('action')=='backup':
+                try:self.record_backup()
+                except Exception:
+                    self.job['message']+=' Completion report unavailable; inspect the backup files on the host.'
+                    self.save()
 
 
 class Handler(http.server.BaseHTTPRequestHandler):
@@ -243,6 +347,14 @@ class Handler(http.server.BaseHTTPRequestHandler):
         if self.command=='GET' and self.path=='/runtime':
             try:self.reply(200,{'container':manager.runtime()})
             except Exception:self.reply(503,{'error':'Could not read RackSmith container information.'})
+            return
+        if self.path=='/backup-schedule':
+            try:
+                if self.command=='GET':self.reply(200,manager.schedule_status());return
+                length=int(self.headers.get('Content-Length','0'))
+                if self.command!='POST' or not 0<length<=4096:raise rs.DeploymentError('Invalid schedule request.')
+                self.reply(200,manager.set_schedule(json.loads(self.rfile.read(length))))
+            except (ValueError,OSError,rs.DeploymentError):self.reply(409,{'error':'Could not save the backup schedule. Check your password and schedule settings.'})
             return
         if self.path.startswith('/backups'):
             try:
@@ -273,7 +385,10 @@ class Handler(http.server.BaseHTTPRequestHandler):
                     if self.command!='POST' or not 0<length<=21*1024*1024: raise rs.DeploymentError('Invalid backup request.')
                     data=json.loads(self.rfile.read(length))
                     if parsed.path=='/backups/save':
-                        result=library.save_inventory(data);manager.backup_cache=None;self.reply(200,result);return
+                        result=library.save_inventory(data)
+                        now=datetime.datetime.now(datetime.timezone.utc).isoformat()
+                        manager.record_backup({'id':secrets.token_hex(16),'status':'completed','startedAt':now,'completedAt':now,'backupKind':'inventory','source':'manual','backupIds':[result['id']],'message':'Inventory backup saved successfully. View its saved contents in Backup Library.'})
+                        manager.backup_cache=None;self.reply(200,result);return
                     if parsed.path=='/backups/delete' and data.get('confirmed') is True:
                         result=library.delete(data.get('id'));manager.backup_cache=None;self.reply(200,result);return
                     raise rs.DeploymentError('Unknown backup operation.')
@@ -313,7 +428,9 @@ def main():
         os.chown(socket,1001,1001)
         os.chmod(socket,0o600)
         signal.signal(signal.SIGTERM,lambda *_:threading.Thread(target=server.shutdown,daemon=True).start())
-        server.serve_forever()
+        scheduler=threading.Thread(target=manager.scheduler,daemon=True);scheduler.start()
+        try:server.serve_forever()
+        finally:manager.stop_scheduler.set();scheduler.join(2)
         if manager.thread and manager.thread.is_alive():manager.thread.join(240)
 
 

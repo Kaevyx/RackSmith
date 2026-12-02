@@ -1,4 +1,5 @@
 import contextlib
+import datetime
 import io
 import json
 import os
@@ -116,7 +117,7 @@ class ManagerTests(unittest.TestCase):
             host.report('download','Downloading image layers.',downloadedBytes=20,totalBytes=100,downloadPercent=20)
             saved=json.loads(host.status_file.read_text())
             self.assertEqual(saved['stage'],'download');self.assertEqual(saved['downloadPercent'],20)
-            self.assertEqual(host.status()['protocol'],4)
+            self.assertEqual(host.status()['protocol'],5)
             self.assertIn('restart',host.status()['capabilities'])
 
 
@@ -176,3 +177,62 @@ class BackupLibraryTests(unittest.TestCase):
             backup.assert_called_once()
             self.assertEqual(host.job['status'],'completed')
             self.assertEqual(host.job['backupId'],'20261201T120000-abcdef')
+
+
+class BackupScheduleTests(unittest.TestCase):
+    def config(self, **values):
+        return dict(enabled=True,frequency='daily',kind='both',time='02:30',weekday=6,timeZone='Europe/London',**values)
+
+    def test_validation_timezone_daily_weekly_and_clock_changes(self):
+        config=self.config();self.assertEqual(manager.validate_schedule(config)['kind'],'both')
+        for patch_values in ({'time':'25:00'},{'timeZone':'invalid/timezone'},{'weekday':True},{'enabled':'yes'},{'kind':'shell'},{'frequency':'minute'}):
+            with self.assertRaises(rs.DeploymentError):manager.validate_schedule(dict(config,**patch_values))
+        now=datetime.datetime(2026,12,2,1,tzinfo=datetime.timezone.utc)
+        self.assertEqual(manager.next_backup_run(config,now),'2026-12-02T02:30:00+00:00')
+        self.assertEqual(manager.next_backup_run(dict(config,frequency='weekly'),now),'2026-12-06T02:30:00+00:00')
+        self.assertIsNone(manager.next_backup_run(dict(config,enabled=False),now))
+        spring=dict(config,time='01:30')
+        self.assertEqual(manager.next_backup_run(spring,datetime.datetime(2027,3,28,0,tzinfo=datetime.timezone.utc)),'2027-03-28T01:30:00+00:00')
+        # First 01:30 has passed; do not run twice during the autumn repeated hour.
+        self.assertEqual(manager.next_backup_run(spring,datetime.datetime(2027,10,31,0,45,tzinfo=datetime.timezone.utc)),'2027-11-01T01:30:00+00:00')
+
+    def test_persistence_no_password_and_due_run_once_without_browser(self):
+        with tempfile.TemporaryDirectory() as folder:
+            host=ManagerTests().create(folder)
+            with self.assertRaises(rs.DeploymentError):host.set_schedule(dict(self.config(),currentPassword='wrong'))
+            host.set_schedule(dict(self.config(),currentPassword='b'*32))
+            self.assertNotIn('b'*32,host.schedule_file.read_text())
+            due=datetime.datetime(2026,12,2,3,tzinfo=datetime.timezone.utc)
+            host.schedule['nextRunAt']='2026-12-01T02:30:00+00:00'
+            with patch.object(threading.Thread,'start') as start:
+                host.tick_schedule(due);host.tick_schedule(due)
+                start.assert_called_once()
+            self.assertEqual(host.job['source'],'scheduled')
+            self.assertEqual(host.schedule['nextRunAt'],'2026-12-03T02:30:00+00:00')
+            with patch.object(os,'chown'): restarted=manager.Manager(folder,'racksmith-test')
+            self.assertEqual(restarted.schedule,host.schedule)
+
+    def test_busy_operation_defers_and_failed_submission_retries(self):
+        with tempfile.TemporaryDirectory() as folder:
+            host=ManagerTests().create(folder);host.schedule=dict(self.config(),nextRunAt='2026-12-01T02:30:00+00:00')
+            host.job={'id':'busy','status':'running'}
+            host.tick_schedule(datetime.datetime(2026,12,2,3,tzinfo=datetime.timezone.utc))
+            self.assertEqual(host.schedule['nextRunAt'],'2026-12-01T02:30:00+00:00')
+            host.job=None
+            with patch.object(host,'submit',side_effect=rs.DeploymentError('busy')):
+                host.tick_schedule(datetime.datetime(2026,12,2,3,tzinfo=datetime.timezone.utc))
+            self.assertEqual(host.schedule['nextRunAt'],'2026-12-01T02:30:00+00:00')
+
+    def test_real_inventory_report_counts_files_and_secret_free_history(self):
+        with tempfile.TemporaryDirectory() as folder:
+            host=ManagerTests().create(folder);library=manager.BackupLibrary(folder)
+            identifier=library.save_inventory({'version':2,'entries':[{'kind':'server'},{'kind':'service'}],'workspace':{'name':'example'},'connections':[]})['id']
+            host.job={'id':'run','status':'completed','action':'backup','backupKind':'inventory','source':'scheduled','backupIds':[identifier]}
+            host.record_backup();run=host.schedule_status()['runs'][0]
+            self.assertEqual(run['contents'][0]['servers'],1);self.assertEqual(run['contents'][0]['services'],1)
+            self.assertGreater(run['contents'][0]['bytes'],0)
+            self.assertNotIn('b'*32,host.runs_file.read_text())
+            self.assertNotIn('example',host.runs_file.read_text())
+            host.job={'id':'failure','status':'failed','action':'backup','backupKind':'installation','source':'scheduled','backupIds':[],'message':'Backup failed.'};host.record_backup()
+            self.assertEqual(host.backup_runs[0]['status'],'failed')
+            self.assertEqual(host.backup_runs[0]['contents'],[])

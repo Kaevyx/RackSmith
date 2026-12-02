@@ -1,13 +1,15 @@
-﻿export type HealthEvent = {
+export type HealthEvent = {
  id: string; entry_id: string; name: string;
- kind?: 'incident' | 'certificate'; status: 'online' | 'offline' | 'warning'; previous: string | null;
+ kind?: 'incident' | 'certificate' | 'backup'; status: 'online' | 'offline' | 'warning'; previous: string | null;
  error: string | null; checked_at: string;
 };
 export function eventTitle(event: HealthEvent): string {
+ if(event.kind==='backup')return `${event.name} — ${event.status==='online'?'Completed Successfully':'Failed'}`;
  if(event.kind==='certificate')return `${event.name} — Certificate Alert`;
  return `${event.name} ${event.status === 'offline' ? 'Went Offline' : event.previous === 'offline' ? 'Back Online' : 'Online'}`;
 }
 export function eventDescription(event: HealthEvent): string {
+ if(event.kind==='backup')return event.error||'View the backup completion report and saved contents.';
  if(event.kind==='certificate')return event.error||'Check the HTTPS certificate expiry and renewal.';
  if (!event.previous) return `First recorded check: ${event.status === 'online' ? 'Online' : 'Offline'}.`;
  return event.error || (event.status === 'online' ? 'The endpoint is responding again.' : 'The endpoint is not responding.');

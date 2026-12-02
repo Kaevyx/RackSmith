@@ -12,7 +12,7 @@ import urllib.error
 import urllib.request
 import racksmith as rs
 
-rs.run(['docker','build','-t','racksmith:runtime-manager-fixture','-f','-','.'],data=b'FROM docker:cli\nRUN apk add --no-cache python3\nWORKDIR /opt/fixture\nCOPY scripts/racksmith.py scripts/manager.py scripts/image_progress.py ./\n')
+rs.run(['docker','build','-t','racksmith:runtime-manager-fixture','-f','-','.'],data=b'FROM docker:cli\nRUN apk add --no-cache python3 tzdata\nWORKDIR /opt/fixture\nCOPY scripts/racksmith.py scripts/manager.py scripts/image_progress.py ./\n')
 
 project='racksmith-backup-check-'+secrets.token_hex(5)
 manager=project+'-manager';fixture=project+'-fixture';management=project+'-management'
