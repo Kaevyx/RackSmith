@@ -170,3 +170,33 @@ dialog.backup-library-dialog{position:fixed;inset:0;height:fit-content;margin:au
 .backup-library-summary>strong,.backup-library-summary>span{display:flex;align-items:center;min-height:30px}.backup-library-summary>.backup-directory{display:inline-flex;align-items:center;margin:0;min-width:0;min-height:30px;max-width:100%;padding:4px 10px;background:var(--bg);border:1px solid var(--line);border-radius:7px;font-size:11px;line-height:1.5;overflow-wrap:anywhere;word-break:break-word}.profile-settings-fields .optional-field-label{display:inline;font-size:10px;font-weight:400;color:var(--subtle);margin-left:5px}.profile-settings-fields label>small{font-size:10px;font-weight:400;line-height:1.6;color:var(--subtle)}.settings-page>.backup-library>.section-heading,.backup-library>.section-heading{padding:0 0 22px}.backup-library>.section-heading>.integration-actions{align-items:center;flex-wrap:wrap}@media(max-width:550px){.backup-library-summary{gap:10px 20px}.backup-library-summary>.backup-directory{flex-basis:100%;width:fit-content}}
 
 .npm-panel h2,.npm-settings h2,.npm-widget h2{display:flex;align-items:center;gap:9px}.npm-connection-fields{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:20px}.npm-connection-fields label{display:flex;flex-direction:column;gap:8px;min-width:0;color:var(--muted);font-size:12px}.npm-connection-fields input,.npm-connection-fields select{width:100%;padding:12px;background:var(--bg);color:var(--text);border:1px solid var(--line);border-radius:9px}.npm-connection-fields small{font-size:10px;line-height:1.7;color:var(--subtle)}.npm-connection-form>.integration-actions{margin-top:22px}.npm-connection-form>.metrics-note,.npm-connection-form>.npm-success{margin-top:18px}.npm-success{color:var(--green)}.npm-connection-status{display:flex;gap:14px;align-items:center;flex-wrap:wrap;color:var(--muted);font-size:12px}.npm-stale{color:var(--amber);padding:3px 8px;border:1px solid var(--amber);border-radius:6px}.npm-metrics{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:12px}.npm-metrics>div,.npm-metrics>button{display:flex;flex-direction:column;gap:12px;min-width:0;padding:20px;background:var(--bg);border:1px solid var(--line);border-radius:12px;text-align:left;color:var(--text)}.npm-metrics strong{font-size:28px}.npm-metrics small{font-size:11px;color:var(--muted)}.npm-metrics>button:hover,.npm-section-card:hover{border-color:var(--accent)}.npm-section-cards{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:14px}.npm-section-card{position:relative;text-align:left;padding:22px;background:var(--bg);border:1px solid var(--line);border-radius:12px;color:var(--text)}.npm-section-card span,.npm-section-card small{display:block;margin-top:12px;color:var(--muted)}.npm-section-card>svg{position:absolute;right:15px;top:22px;color:var(--accent)}.npm-tabs{margin:0}.npm-toolbar{display:flex;flex-wrap:wrap;gap:12px}.npm-toolbar .search{flex:1;min-width:200px}.npm-toolbar select{background:var(--bg);border:1px solid var(--line);border-radius:8px;padding:11px;color:var(--text)}.npm-table{max-height:540px}.npm-table td{max-width:350px;overflow-wrap:anywhere;white-space:normal}.npm-state{font-size:11px}.npm-state.yes{color:var(--green)}.npm-state.no{color:var(--muted)}@media(max-width:1100px){.npm-metrics{grid-template-columns:repeat(3,minmax(0,1fr))}}@media(max-width:700px){.npm-connection-fields,.npm-section-cards{grid-template-columns:1fr}.npm-metrics{grid-template-columns:repeat(2,minmax(0,1fr))}.npm-toolbar>*{width:100%}}
+.catalog-entry{min-width:0;display:flex;flex-direction:column;padding:24px;background:var(--raised);border:1px solid var(--line);border-radius:12px}
+.catalog-entry-heading{display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap}
+.catalog-added{display:inline-flex;align-items:center;gap:5px;padding:5px 8px;border-radius:20px;background:var(--accent-soft);color:var(--accent);font-size:10px}
+.catalog-existing{display:grid;gap:10px;margin:10px 0 18px}
+.catalog-existing>div{display:flex;flex-direction:column;align-items:flex-start;gap:6px;min-width:0}
+.catalog .catalog-entry-link,.catalog .catalog-settings-link{display:inline-flex;align-items:center;gap:7px;max-width:100%;overflow-wrap:anywhere;padding:0;border:0;background:transparent;border-radius:4px;font-size:12px;min-height:28px}
+.catalog .catalog-settings-link{font-size:10px;color:var(--accent)}
+.catalog .catalog-entry-link:hover,.catalog .catalog-settings-link:hover{text-decoration:underline}
+.catalog .catalog-add{margin-top:auto;padding:10px 12px;display:inline-flex;align-items:center;justify-content:center;gap:7px;font-size:12px}
+.docker-fields{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:20px}
+.docker-fields textarea{width:100%;min-height:90px;resize:vertical;font-family:monospace;font-size:11px;background:var(--bg);color:var(--text);border:1px solid var(--line);border-radius:8px;padding:12px}
+.docker-check{display:flex;align-items:center;gap:10px;margin:18px 0}
+.docker-check input{width:18px;height:18px;accent-color:var(--accent)}
+.docker-host-heading{display:flex;align-items:center;justify-content:space-between;gap:12px;margin-top:20px}
+.docker-summary{display:grid;grid-template-columns:repeat(auto-fit,minmax(100px,1fr));gap:12px;margin:20px 0}
+.docker-summary>div{padding:16px;border:1px solid var(--line);border-radius:10px;background:var(--raised)}
+.docker-summary small,.docker-subtext{display:block;color:var(--subtle);font-size:11px}
+.docker-summary strong{display:block;font-size:26px;margin-top:10px}
+.docker-toolbar{display:flex;gap:16px;flex-wrap:wrap;margin:20px 0}
+.docker-toolbar label{flex:1;min-width:160px}
+.docker-panel .monitor-table-wrap{overflow-x:auto;max-width:100%;margin:16px 0}
+.docker-panel td{max-width:340px;overflow-wrap:anywhere}
+.docker-actions{display:flex;gap:5px;flex-wrap:wrap;margin-top:8px}
+.docker-dialog{position:fixed;inset:0;transform:none;width:min(720px,calc(100vw - 32px));max-height:85dvh;overflow-y:auto;margin:auto}
+.docker-details>div{padding:12px 0;border-bottom:1px solid var(--line)}
+.docker-details dt{color:var(--subtle);font-size:12px}.docker-details dd{margin:6px 0;overflow-wrap:anywhere}
+@media(max-width:700px){.docker-fields{grid-template-columns:1fr}.docker-host-heading{align-items:flex-start;flex-direction:column}}
+
+.docker-dialog::backdrop{background:#030810b3;backdrop-filter:blur(6px)}
+.docker-dialog code{display:block;overflow-wrap:anywhere;white-space:normal}

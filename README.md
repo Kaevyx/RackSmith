@@ -7,6 +7,7 @@ A self-hosted dashboard for the servers and services in your homelab. Built with
 - Server/service inventory, clickable monitoring views and a movable Overview dashboard.
 - Complete saved-inventory JSON export, searchable import preview, repeat-import matching and optional workspace/layout restoration.
 - Proxmox node/VM/container metrics and confirmed power controls.
+- [Docker Engine monitoring](docs/DOCKER-INTEGRATION.md) across multiple hosts, with encrypted HTTPS connections, a restricted host agent and confirmed, audited container controls.
 - UniFi network, device, client, Wi-Fi and optional WAN insights.
 - TrueNAS storage/system monitoring and Technitium DNS statistics/diagnostics.
 - PostgreSQL connection/query metrics with a background collector.

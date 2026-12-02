@@ -1,11 +1,12 @@
 import {authenticatedAdmin,managerRequest} from '@/lib/host-manager';
+import {localOrAdministratorAccess} from '@/lib/request-access';
 import {sameOrigin} from '@/lib/request-origin';
 import {passwordMatches} from '@/lib/auth';
 export const runtime='nodejs';
 export const dynamic='force-dynamic';
 let attempts=0,windowStart=Date.now();
-export async function GET(){
- if(!await authenticatedAdmin())return Response.json({error:'Sign in to view backup schedules.'},{status:401});
+export async function GET(request:Request){
+ if(!await localOrAdministratorAccess(request))return Response.json({error:'Sign in to view backup schedules.'},{status:401});
  try{return Response.json(await managerRequest('/backup-schedule'),{headers:{'Cache-Control':'no-store'}})}catch{return Response.json({error:'Scheduled backups require the updated Linux host manager. Rerun the installer on your Docker host.'},{status:503})}
 }
 export async function POST(request:Request){

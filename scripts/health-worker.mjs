@@ -1,10 +1,11 @@
+import {syncDocker} from '../lib/docker-monitor.mjs';
 import {syncNpm} from '../lib/npm-monitor.mjs';
 import {Pool} from 'pg';
 import {ensureHealthSchema,runHealthChecks} from '../lib/health-runner.mjs';
 if(!process.env.DATABASE_URL)throw Error('DATABASE_URL is required. Start with npm run monitor:health.');
 const pool=new Pool({connectionString:process.env.DATABASE_URL,max:5,connectionTimeoutMillis:5000});
 pool.on('error',()=>console.error('Health worker database connection interrupted.'));
-let stopping=false,lock,timer,npmSync;
+let stopping=false,lock,timer,npmSync,dockerSync;
 process.on('SIGINT',()=>{stopping=true});process.on('SIGTERM',()=>{stopping=true});
 const sleep=()=>new Promise(resolve=>{const t=setTimeout(resolve,1000);if(stopping)clearTimeout(t),resolve()});
 try{
@@ -15,6 +16,7 @@ try{
    console.log('Background health monitoring started. Automatic schedules run without a browser.');
   }
   await runHealthChecks(pool,{automatic:true});
+  if(!dockerSync)dockerSync=syncDocker(pool).catch(()=>{}).finally(()=>{dockerSync=null});
   if(!npmSync)npmSync=syncNpm(pool).catch(()=>{}).finally(()=>{npmSync=null});
   await pool.query('UPDATE monitoring_worker SET heartbeat_at=NOW(),last_cycle_at=NOW(),last_error=NULL WHERE id=1');
  }catch{console.error('Health worker cycle failed; retrying.');await pool.query("UPDATE monitoring_worker SET last_error='Monitoring cycle failed; check database access.' WHERE id=1").catch(()=>{})}
@@ -23,6 +25,6 @@ try{
 }finally{
  clearInterval(timer);
  if(lock){await lock.query('UPDATE monitoring_worker SET heartbeat_at=NOW()-INTERVAL \'1 minute\' WHERE id=1').catch(()=>{});await lock.query('SELECT pg_advisory_unlock(893706)').catch(()=>{});lock.release()}
- await npmSync;
+ await Promise.all([npmSync,dockerSync]);
  await pool.end();
 }

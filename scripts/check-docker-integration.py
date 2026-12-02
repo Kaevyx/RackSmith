@@ -1,0 +1,146 @@
+"""Exercise the restricted HTTPS agent against real disposable Docker resources.
+
+Only the separate agent receives a Docker socket. RackSmith never does.
+Creates and removes uniquely named containers, network and volume; never changes existing resources.
+"""
+import json
+import os
+import secrets
+import subprocess
+import tempfile
+import time
+import http.cookiejar
+import urllib.request
+import urllib.error
+from pathlib import Path
+
+def run(*args, check=True):
+    result = subprocess.run(['docker', *args], capture_output=True, text=True, timeout=180)
+    if check and result.returncode:
+        raise RuntimeError('Docker fixture command failed: ' + ' '.join(args[:3]) + '\n' + result.stderr[-1500:])
+    return result.stdout.strip()
+
+root = Path(__file__).resolve().parent.parent
+name = 'racksmith-docker-check-' + secrets.token_hex(6)
+agent, container, network, volume, mutual = (name + suffix for suffix in ['-agent', '-target', '-net', '-data', '-mtls'])
+with tempfile.TemporaryDirectory(prefix=name) as directory:
+    path = Path(directory)
+    read_token, manage_token = secrets.token_hex(32), secrets.token_hex(32)
+    (path/'read-token').write_text(read_token)
+    (path/'manage-token').write_text(manage_token)
+    try:
+        run('network', 'create', network)
+        run('volume', 'create', volume)
+        run('run', '--rm', '-v', str(path)+':/fixture', '--entrypoint', 'openssl', 'jc21/nginx-proxy-manager:2.17.0', 'req', '-x509', '-newkey', 'rsa:2048', '-nodes', '-days', '1', '-subj', '/CN=agent', '-addext', 'subjectAltName=DNS:agent,DNS:mtls-agent', '-keyout', '/fixture/key.pem', '-out', '/fixture/cert.pem')
+        target = run('run', '-d', '--name', container, '--network', network, '--label', 'io.racksmith.manage=true', '--label', 'private.password=fixture-hidden-label', '-v', volume+':/data', 'python:3.12-slim', 'python', '-c', 'import time;time.sleep(600)')
+        run('run', '-d', '--name', agent, '--network', network, '--network-alias', 'agent', '-v', str(path)+':/fixture:ro', '-v', str(root/'scripts'/'docker-agent.py')+':/agent.py:ro', '-v', '/var/run/docker.sock:/var/run/docker.sock:ro', 'python:3.12-slim', 'python', '/agent.py', '--bind', '0.0.0.0', '--certificate', '/fixture/cert.pem', '--private-key', '/fixture/key.pem', '--read-token-file', '/fixture/read-token', '--manage-token-file', '/fixture/manage-token')
+        run('run', '-d', '--name', mutual, '--network', network, '--network-alias', 'mtls-agent', '-v', str(path)+':/fixture:ro', '-v', str(root/'scripts'/'docker-agent.py')+':/agent.py:ro', '-v', '/var/run/docker.sock:/var/run/docker.sock:ro', 'python:3.12-slim', 'python', '/agent.py', '--bind', '0.0.0.0', '--certificate', '/fixture/cert.pem', '--private-key', '/fixture/key.pem', '--read-token-file', '/fixture/read-token', '--client-ca', '/fixture/cert.pem')
+        # No credentials in argv, logs, environment or committed fixtures.
+        (path/'config.json').write_text(json.dumps({'url':'https://agent:9443','type':'agent','token':read_token,'management':False,'timeout':15000,'target':target,'volume':volume,'network':network,'manageToken':manage_token}))
+        script = r"""
+import fs from 'node:fs';
+import assert from 'node:assert/strict';
+import {dockerHttp} from '/checks/lib/docker-http.mjs';
+import {dockerSnapshot} from '/checks/lib/docker-client.mjs';
+const c=JSON.parse(fs.readFileSync('/fixture/config.json'));c.ca=fs.readFileSync('/fixture/cert.pem','utf8');
+await assert.rejects(dockerHttp({...c,ca:undefined},'/version'),/TLS verification/);
+await assert.rejects(dockerHttp({...c,token:'0'.repeat(64)},'/version'),/HTTP 401/);
+await assert.rejects(dockerHttp({...c,url:'https://mtls-agent:9443'},'/version'));
+assert.ok((await dockerHttp({...c,url:'https://mtls-agent:9443',cert:c.ca,key:fs.readFileSync('/fixture/key.pem','utf8')},'/version')).Version);
+let data=await dockerSnapshot(c),target=data.containers.find(x=>x.id===c.target);assert.ok(target);assert.equal(target.state,'running');assert.ok(target.memory>0);assert.ok(data.host.version);assert.ok(data.images.some(x=>x.id===target.imageId));assert.ok(data.networks.some(x=>x.name===c.network));assert.ok(data.volumes.some(x=>x.name===c.volume));assert.ok(!JSON.stringify(data).includes('fixture-hidden-label'));assert.equal(target.labels['private.password'],'[Value Hidden]');
+await assert.rejects(dockerHttp({...c,management:true},'/containers/'+c.target+'/stop?t=10',{method:'POST'}),/HTTP 403/);
+c.token=c.manageToken;c.management=true;
+for(const [action,state] of [['pause','paused'],['unpause','running'],['restart?t=10','running'],['stop?t=10','exited'],['start','running']]){await dockerHttp(c,'/containers/'+c.target+'/'+action,{method:'POST'});assert.equal((await dockerHttp(c,'/containers/'+c.target+'/json')).State.Status,state)}
+await assert.rejects(dockerHttp(c,'/containers/'+c.target+'/exec',{method:'POST'}),/Unsupported/);
+console.log('Real Docker HTTPS agent checks passed: TLS, token rejection, resources, private data filtering, read-only permissions and all five management actions.');
+"""
+        (path/'check.mjs').write_text(script)
+        time.sleep(3)
+        output = run('run', '--rm', '--network', network, '-v', str(path)+':/fixture:ro', '-v', str(root/'lib')+':/checks/lib:ro', '--entrypoint', 'node', os.environ.get('RACKSMITH_DOCKER_TEST_IMAGE','node:24-bookworm-slim'), '/fixture/check.mjs')
+        print(output)
+        if os.environ.get('RACKSMITH_DOCKER_APP') == '1':
+            import racksmith as rs
+            installation = path/'installation'
+            installation.mkdir()
+            base = 'http://127.0.0.1:18394'
+            password = os.environ.get('RACKSMITH_DOCKER_TEST_PASSWORD') or secrets.token_urlsafe(24)
+            values = dict(APP_IMAGE='ghcr.io/kaevyx/racksmith:sha-docker-fixture', POSTGRES_PASSWORD=secrets.token_hex(24), APP_PASSWORD=password, PUBLIC_URL=base, BIND_ADDRESS='127.0.0.1', APP_PORT='18394', TZ='UTC')
+            rs.atomic_write(installation/'.env.docker', rs.config_bytes(values), exclusive=True)
+            rs.atomic_write(installation/'compose.docker.yaml', (root/'compose.docker.yaml').read_bytes(), exclusive=True)
+            (installation/'compose.management.yaml').write_text(json.dumps({'networks':{'default':{'external':True,'name':network}}}))
+            deployment = rs.Deployment(installation, name+'-app')
+            browser = urllib.request.build_opener(urllib.request.HTTPCookieProcessor(http.cookiejar.CookieJar()))
+            def request(endpoint, method='GET', body=None, authenticated=True, origin=base):
+                req=urllib.request.Request(base+endpoint, data=None if body is None else json.dumps(body).encode(), method=method, headers={'Origin':origin,'Content-Type':'application/json'})
+                try:
+                    with (browser.open(req,timeout=180) if authenticated else urllib.request.urlopen(req,timeout=180)) as response:
+                        return response.status,json.loads(response.read())
+                except urllib.error.HTTPError as error:
+                    return error.code,json.loads(error.read())
+            try:
+                deployment.healthy()
+                assert request('/api/docker', authenticated=False)[0]==401
+                assert request('/api/auth/login','POST',{'password':password})[0]==200
+                assert request('/api/setup','PATCH',{'action':'keep-temporary-password'})[0]==200
+                assert request('/api/setup','POST')[0]==200
+                entry_data={'name':'Fixture Docker','kind':'service','type':'Docker','url':'https://agent:9443','host':'agent','description':'Disposable Docker integration','checkMode':'manual','checkInterval':60}
+                assert request('/api/entries','POST',entry_data)[0]==201
+                entries=request('/api/entries')[1]['entries']
+                entry=next(x for x in entries if x['name']=='Fixture Docker')
+                config={'name':'Fixture Docker','entryId':entry['id'],'url':'https://agent:9443','type':'agent','token':read_token,'ca':(path/'cert.pem').read_text(),'timeout':15000,'interval':30,'management':False,'action':'test'}
+                assert request('/api/docker','POST',config,origin='http://foreign.invalid')[0]==403
+                status,data=request('/api/docker','POST',config)
+                assert status==200,(status,data)
+                assert data['host']['version']
+                config['action']='save'
+                status,data=request('/api/docker','POST',config)
+                assert status==200,(status,data)
+                assert len(data['hosts'])==1
+                assert read_token not in json.dumps(data) and 'PRIVATE KEY' not in json.dumps(data)
+                assert any(x['id']==target for x in data['hosts'][0]['snapshot']['containers'])
+                connections=request('/api/connections')[1]['connections']
+                assert any(x['id']=='docker:'+entry['id'] and x['configured'] for x in connections)
+                action={'entryId':entry['id'],'id':target,'action':'restart','confirmed':True}
+                assert request('/api/docker','POST',action)[0]==403
+                config['management']=True
+                config['token']=manage_token
+                assert request('/api/docker','POST',config)[0]==200
+                assert request('/api/docker','POST',{**action,'confirmed':False})[0]==400
+                assert request('/api/docker','POST',action)[0]==200
+                events=request('/api/docker/audit?entryId='+entry['id'])[1]['events']
+                assert events[0]['status']=='completed'
+                # Full monitoring tables + widget use the exact same persisted snapshot.
+                assert request('/api/docker')[1]['hosts'][0]['snapshot']['counts']['total']>0
+                entry_data['name']='Second Docker Host'
+                assert request('/api/entries','POST',entry_data)[0]==201
+                second=next(x for x in request('/api/entries')[1]['entries'] if x['name']=='Second Docker Host')
+                assert request('/api/docker','POST',{**config,'entryId':second['id'],'name':second['name'],'management':False,'token':read_token})[0]==200
+                assert len(request('/api/docker')[1]['hosts'])==2
+                # A real worker refresh must occur without a monitoring API request.
+                before=request('/api/docker')[1]['hosts'][0]['sampledAt']
+                time.sleep(36)
+                after=request('/api/docker')[1]['hosts'][0]['sampledAt']
+                assert before!=after,'Worker did not refresh the saved Docker host'
+                if os.environ.get('RACKSMITH_DOCKER_UI')=='1':
+                    print('Docker browser fixture ready at '+base,flush=True)
+                    marker=root/'.local'/'docker-ui-done'
+                    for _ in range(180):
+                        if marker.exists():break
+                        time.sleep(2)
+                    else:raise AssertionError('Browser fixture timed out')
+                run('stop',agent)
+                time.sleep(6)
+                data=request('/api/docker?refresh='+entry['id'])[1]
+                failed=next(x for x in data['hosts'] if x['entryId']==entry['id'])
+                assert failed['stale'] and failed['status']=='disconnected' and failed['snapshot']
+                run('start',agent)
+                assert request('/api/docker','POST',{'action':'disconnect','entryId':entry['id'],'confirmed':True})[0]==200
+                assert len(request('/api/docker')[1]['hosts'])==1
+                print('Production Docker API checks passed: login/origin guards, test/save, encrypted secret boundary, multi-host settings, confirmation, action audit, worker sync, stale retention and disconnect.')
+            finally:
+                deployment.dc('down','--volumes','--remove-orphans',timeout=180)
+    finally:
+        for item in [container, agent, mutual]:
+            run('rm', '-f', item, check=False)
+        run('volume', 'rm', volume, check=False)
+        run('network', 'rm', network, check=False)

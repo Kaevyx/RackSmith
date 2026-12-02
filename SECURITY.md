@@ -1,6 +1,6 @@
 # Security
 
-HomeLab controls and monitors privileged infrastructure. Run one installation per trusted homelab administrator. This release provides a shared administrator password, not multiple accounts or role-based permissions.
+RackSmith controls and monitors privileged infrastructure. Run one installation per trusted homelab administrator. This release provides a shared administrator password, not multiple accounts or role-based permissions.
 
 The Docker image requires APP_PASSWORD (16+ characters), generates persistent keys in /data, runs as UID/GID 1001 and does not require a Docker socket or privileged mode. Sessions use signed, HttpOnly, SameSite=Strict cookies with a 12-hour expiry. Changing APP_PASSWORD invalidates existing sessions. Login attempts have a single-instance in-memory limit; it is not a distributed abuse-prevention system.
 
@@ -11,10 +11,15 @@ Integration credentials are encrypted with /data/integration-key. Protect that v
 The app deliberately contacts user-configured LAN endpoints. Only a trusted administrator should be able to add endpoints or integration credentials. Container DNS and routing must reach the services being monitored. Add private certificate authorities through NODE_EXTRA_CA_CERTS; never disable TLS verification.
 
 Do not place credentials, .env files, database dumps, application volumes, logs, or screenshots of private infrastructure in issues or commits. For suspected vulnerabilities, use the repository's private vulnerability reporting feature when available; do not include exploitable details in a public issue.
+
+## Docker Engine connections
+
+Docker monitoring and controls use verified HTTPS, never a Docker socket mounted into the RackSmith app. The separate restricted agent is a privileged host component because it accesses that socket. Keep its certificate keys/tokens private, bind a private/VPN interface, restrict its firewall to RackSmith, and use the read token unless management is needed. A distinct management token and `io.racksmith.manage=true` container label independently restrict writes on the agent. RackSmith validates full IDs, confirms lifecycle actions and persists audit outcomes; arbitrary exec, create, remove and prune endpoints are absent. Direct Engine mutual-TLS credentials generally carry broad host privileges, so use the agent or an Engine authorization plugin when independent restriction is required. See [Docker integration security and setup](docs/DOCKER-INTEGRATION.md).
+
 ## Optional host deployment manager
 
 The guided Linux installer can run `racksmith-manager.service` as root to persist dashboard password changes and install stable releases. The app gets a read-only mount containing an authenticated Unix socket and capability token, not the Docker socket or host environment file. Socket/token access is restricted to UID 1001, which must be trusted on the host. No network listener is created.
 
-This is a privileged component. Its API accepts only password changes and official stable-release updates, verifies the current administrator password, serialises operations with the CLI lock, and excludes passwords from job status and logs. Updates take a database/app-data backup first. The app's management routes require an authenticated session and same-origin mutation requests; authentication-disabled development cannot invoke host operations. Native LXC/manual deployments without the manager retain manual host management.
+This is a privileged component. Its API accepts only password changes and official stable-release updates, verifies the current administrator password, serialises operations with the CLI lock, and excludes passwords from job status and logs. Updates take a database/app-data backup first. Password, update and restart management routes require an authenticated session, current-password verification and same-origin mutation requests. Loopback development can access the private Backup Library when a host manager is configured; production backup access still requires administrator login. Native LXC/manual deployments without the manager retain manual host management.
 
 Protect host configuration, backups and the manager token. Stop/disable the service and remove the management Compose override if you do not want these in-app controls. Backups contain plaintext deployment credentials and encryption keys and should be stored securely.

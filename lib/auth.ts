@@ -4,6 +4,14 @@ export const sessionCookie='homelab_session';
 export const setupSessionCookie='racksmith_setup_session';
 export const sessionSeconds=12*60*60;
 export function authEnabled(){return !!process.env.APP_PASSWORD}
+/** Local development follows the dashboard's optional-auth policy; production never bypasses login. */
+export function allowsLocalDevelopmentAccess(request:Request){
+ if(process.env.NODE_ENV!=='development'||authEnabled())return false;
+ try{const url=new URL(request.url),host=request.headers.get('host');
+  const loopback=(hostname:string)=>['localhost','127.0.0.1','[::1]'].includes(hostname);
+  return ['http:','https:'].includes(url.protocol)&&loopback(url.hostname)&&(!host||loopback(new URL(`${url.protocol}//${host}`).hostname));
+ }catch{return false}
+}
 function signingKey(revision=credentialRevision()){const key=process.env.AUTH_SESSION_SECRET;if(!key||key.length<32)throw Error('Authentication signing key is not configured.');return createHmac('sha256',key).update(revision).digest('hex')}
 export function passwordMatches(password:string){return verifyAdministratorPassword(password)}
 export function createSession(){return createSessionForRevision(credentialRevision(),sessionSeconds)}

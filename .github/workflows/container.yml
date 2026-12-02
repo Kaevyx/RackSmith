@@ -52,6 +52,10 @@ jobs:
       - name: Run isolated and fixture tests
         run: |
           for test in scripts/test-*.mjs; do node "$test"; done
+      - name: Exercise restricted HTTPS Docker agent
+        env:
+          RACKSMITH_DOCKER_TEST_IMAGE: node:24-bookworm-slim
+        run: python3 scripts/check-docker-integration.py
   image:
     needs: test
     runs-on: ubuntu-latest

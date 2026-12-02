@@ -1,15 +1,17 @@
-import {authenticatedAdmin,managerRequest,managerBackupDownload} from '@/lib/host-manager';
+import {managerRequest,managerBackupDownload} from '@/lib/host-manager';
+import {localOrAdministratorAccess} from '@/lib/request-access';
+import {allowsLocalDevelopmentAccess} from '@/lib/auth';
 import {sameOrigin} from '@/lib/request-origin';
 import {backupSchema,BACKUP_MAX_BYTES} from '@/lib/backup';
 export const runtime='nodejs';
 export const dynamic='force-dynamic';
 export async function GET(request:Request){
- if(!await authenticatedAdmin())return Response.json({error:'Sign in to access private backups.'},{status:401});
- try{const id=new URL(request.url).searchParams.get('id');if(id)return await managerBackupDownload(id);return Response.json(await managerRequest('/backups'),{headers:{'Cache-Control':'no-store'}})}catch{return Response.json({available:false,error:'Backup Library requires the updated Linux host manager. Rerun the installer on your Docker host.'},{status:503,headers:{'Cache-Control':'no-store'}})}
+ if(!await localOrAdministratorAccess(request))return Response.json({error:'Sign in to access private backups.'},{status:401});
+ try{const id=new URL(request.url).searchParams.get('id');if(id)return await managerBackupDownload(id);return Response.json(await managerRequest('/backups'),{headers:{'Cache-Control':'no-store'}})}catch{return Response.json({available:false,error:allowsLocalDevelopmentAccess(request)?'Backup Library is unavailable in this local development instance without the Linux host manager. You can still download inventory JSON from Settings → Backup & Restore.':'Backup Library requires the updated Linux host manager. Rerun the installer on your Docker host.'},{status:503,headers:{'Cache-Control':'no-store'}})}
 }
 export async function POST(request:Request){
  if(!sameOrigin(request))return Response.json({error:'Origin rejected.'},{status:403});
- if(!await authenticatedAdmin())return Response.json({error:'Sign in to manage private backups.'},{status:401});
+ if(!await localOrAdministratorAccess(request))return Response.json({error:'Sign in to manage private backups.'},{status:401});
  try{
   const reader=request.body?.getReader();if(!reader)throw Error('Missing backup.');let size=0,text='';const decoder=new TextDecoder('utf-8',{fatal:true});
   while(true){const {done,value}=await reader.read();if(done)break;size+=value.byteLength;if(size>BACKUP_MAX_BYTES){await reader.cancel();return Response.json({error:'Backup exceeds 20 MB.'},{status:413})}text+=decoder.decode(value,{stream:true})}text+=decoder.decode();

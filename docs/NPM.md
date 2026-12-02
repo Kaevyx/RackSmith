@@ -50,6 +50,8 @@ URL checks restrict requests to fixed NPM API routes. DNS is resolved and checke
 
 ## Troubleshooting
 
+Local development (`npm run dev`) permits NPM settings and monitoring without a RackSmith login when `APP_PASSWORD` is unset and the dashboard is accessed through localhost or a loopback IP. If `APP_PASSWORD` is configured, sign in normally. Production and Docker installations always require an administrator session. Connection changes still require a same-origin request; NPM credentials remain encrypted on the server.
+
 - **DNS Resolution Failed:** check the container resolver and search domain, or try the NPM LAN address.
 - **Connection Refused/Timed Out:** check NPM's administration port, Docker network, LAN routes and firewall. Do not use the proxy-facing port if it does not route `/api` to NPM administration.
 - **Redirect:** use the final HTTPS/API origin directly.
