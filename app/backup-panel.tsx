@@ -10,7 +10,7 @@ import OptionSwitch from './option-switch';
 type Plan={added:number;updated:number;skipped:number;servers:number;services:number;workspaceRestored:boolean;links:{template:string;action:string;reason?:string}[];items:{name:string;kind:string;type:string;url:string;currentName?:string;action:string}[]};
 type Counts={servers:number;services:number};
 function fileSize(value:number){return value>=1024**2?`${(value/1024**2).toFixed(1)} MB`:`${Math.max(0.1,value/1024).toFixed(1)} KB`}
-export default function BackupPanel({onImported,connected,counts}:{onImported:()=>Promise<void>;connected:boolean;counts?:Counts}){
+export default function BackupPanel({onImported,connected,counts,libraryFile}:{onImported:()=>Promise<void>;connected:boolean;counts?:Counts;libraryFile?:{id:string;nonce:number}}){
  const {UK_DATE_TIME}=useDateFormats();
  const [mode,setMode]=useState<'export'|'import'>('export');
  const [preview,setPreview]=useState<Backup|null>(null),[plan,setPlan]=useState<Plan|null>(null),[selectedFile,setSelectedFile]=useState<{name:string;size:number}|null>(null);
@@ -35,14 +35,16 @@ export default function BackupPanel({onImported,connected,counts}:{onImported:()
   catch(e){if(id===reading.current)setError((e as Error).message)}
   finally{if(id===reading.current)setReadingFile(false)}
  }
+ useEffect(()=>{if(!libraryFile)return;let cancelled=false;void fetch('/api/backups?id='+encodeURIComponent(libraryFile.id),{cache:'no-store'}).then(async response=>{if(!response.ok)throw Error('Could not load this backup.');const blob=await response.blob();if(!cancelled)await read(new File([blob],libraryFile.id,{type:'application/json'}))}).catch(e=>{if(!cancelled)setError(e.message)});return()=>{cancelled=true}},[libraryFile]);
  async function download(){
   setOperation('export');setError('');setMessage('');
   try{
    const response=await fetch('/api/backup',{cache:'no-store'}),data=await response.json();if(!response.ok)throw Error(data.error);
    if(exportLayout){try{data.dashboard={order:normalizeWidgetOrder(JSON.parse(localStorage.getItem('homelab-widget-order')||'null')),hidden:normalizeHiddenWidgets(JSON.parse(localStorage.getItem('homelab-widget-hidden')||'null'))}}catch{throw Error('Could not read this browser’s dashboard layout. Turn off the layout option and export again.')}}
    const blob=new Blob([JSON.stringify(data,null,2)],{type:'application/json'});if(blob.size>BACKUP_MAX_BYTES)throw Error('Inventory exceeds the 20 MB JSON transfer limit. Use a full host backup.');
+   const management=await fetch('/api/system/management',{cache:'no-store'});const library=management.ok?await management.json():null;let stored=false;if(library?.available&&library.capabilities?.includes('backups')){const saved=await fetch('/api/backups',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({backup:data})});if(!saved.ok)throw Error('Backup could not be saved to the library. Retry before downloading.');stored=true}
    const url=URL.createObjectURL(blob),link=document.createElement('a');link.href=url;link.download=`racksmith-inventory-${new Date().toISOString().slice(0,10)}.json`;link.click();setTimeout(()=>URL.revokeObjectURL(url),1000);
-   const servers=data.entries.filter((entry:{kind:string})=>entry.kind==='server').length;setMessage(`Export Ready: ${servers} servers and ${data.entries.length-servers} services · ${fileSize(blob.size)}. Your browser will handle the download.`);
+   const servers=data.entries.filter((entry:{kind:string})=>entry.kind==='server').length;setMessage(`Export Ready: ${servers} servers and ${data.entries.length-servers} services · ${fileSize(blob.size)}. ${stored?'Saved in Backup Library.':'Download Only: host backup storage is unavailable.'} Your browser will handle the download.`);
   }catch(e){setError((e as Error).message)}finally{setOperation(null)}
  }
  async function restore(){
@@ -67,13 +69,13 @@ export default function BackupPanel({onImported,connected,counts}:{onImported:()
    {message&&<div className="transfer-result" role="status"><CheckCircle2 size={22}/><div><strong>{mode==='export'?'Your Backup Is Ready':'Inventory Imported Successfully'}</strong><p>{message}</p></div><button className="notification-icon-button" aria-label="Dismiss confirmation" onClick={()=>setMessage('')}><X size={16}/></button></div>}
    {error&&<div className="error transfer-error" role="alert">{error}{preview&&!plan&&!reviewing&&<button className="secondary" disabled={busy} onClick={()=>setRetry(value=>value+1)}>Retry Review</button>}</div>}
    {mode==='export'?<div className="transfer-export-grid">
-    <section className="transfer-card transfer-export-summary"><span className="eyebrow">YOUR COMPLETE SAVED INVENTORY</span><h3>Everything You’ve Added. One JSON File.</h3><p>Export every saved entry, including entries hidden by your current dashboard filters.</p>
+    <section className="transfer-card transfer-export-summary"><span className="eyebrow">YOUR COMPLETE SAVED INVENTORY</span><h3>Everything You’ve Added. One JSON File.</h3><p>Export every saved entry, including entries hidden by your current dashboard filters. With host management enabled, a private copy is saved in Backup Library before the browser download.</p>
      <div className="transfer-inventory-counts"><div><Server size={20}/><strong>{counts?.servers??'—'}</strong><span>Servers</span></div><div><Box size={20}/><strong>{counts?.services??'—'}</strong><span>Services</span></div></div>
      <div className="transfer-included"><div><Server size={16}/><span><b>Inventory Details</b><small>Names, platforms, console URLs, hosts and descriptions.</small></span></div><div><Activity size={16}/><span><b>Monitoring Preferences</b><small>Favourites, schedules, alert thresholds and maintenance end times.</small></span></div><div><Settings2 size={16}/><span><b>Workspace & Connections</b><small>Display profile, regional preferences and template associations.</small></span></div></div>
     </section>
     <section className="transfer-card transfer-download-card"><span className="transfer-file-icon"><FileJson size={32}/></span><h3>Create an Inventory Backup</h3><p>Download a portable RackSmith JSON backup.</p><div className="transfer-file-facts"><span>JSON · Version 2</span><span>Up to 20 MB</span><span>20,000 Records</span></div>
      <OptionSwitch title="Dashboard Layout" description="Include this browser’s widget order and visibility." checked={exportLayout} disabled={busy||!connected} onChange={setExportLayout}/>
-     <button className="primary transfer-primary" disabled={busy||!connected} onClick={()=>void download()}><ArrowDownToLine size={17}/>{operation==='export'?'Preparing Backup…':'Download JSON Backup'}</button><small>API credentials, profile images and monitoring history are excluded.</small>
+     <button className="primary transfer-primary" disabled={busy||!connected} onClick={()=>void download()}><ArrowDownToLine size={17}/>{operation==='export'?'Preparing Backup…':'Save & Download JSON Backup'}</button><small>API credentials, profile images and monitoring history are excluded.</small>
     </section>
    </div>:<div className="transfer-import">
     <ol className="transfer-steps" aria-label="Import steps"><li className={preview?'done':'current'}><span>{preview?<CheckCircle2 size={15}/>:1}</span>Choose Backup</li><li className={plan?'done':preview?'current':''}><span>2</span>Review Options</li><li className={plan?'current':''}><span>3</span>Confirm Import</li></ol>

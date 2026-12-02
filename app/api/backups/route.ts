@@ -1,0 +1,23 @@
+import {authenticatedAdmin,managerRequest,managerBackupDownload} from '@/lib/host-manager';
+import {sameOrigin} from '@/lib/request-origin';
+import {backupSchema,BACKUP_MAX_BYTES} from '@/lib/backup';
+export const runtime='nodejs';
+export const dynamic='force-dynamic';
+export async function GET(request:Request){
+ if(!await authenticatedAdmin())return Response.json({error:'Sign in to access private backups.'},{status:401});
+ try{const id=new URL(request.url).searchParams.get('id');if(id)return await managerBackupDownload(id);return Response.json(await managerRequest('/backups'),{headers:{'Cache-Control':'no-store'}})}catch{return Response.json({available:false,error:'Backup Library requires the updated Linux host manager. Rerun the installer on your Docker host.'},{status:503,headers:{'Cache-Control':'no-store'}})}
+}
+export async function POST(request:Request){
+ if(!sameOrigin(request))return Response.json({error:'Origin rejected.'},{status:403});
+ if(!await authenticatedAdmin())return Response.json({error:'Sign in to manage private backups.'},{status:401});
+ try{
+  const reader=request.body?.getReader();if(!reader)throw Error('Missing backup.');let size=0,text='';const decoder=new TextDecoder('utf-8',{fatal:true});
+  while(true){const {done,value}=await reader.read();if(done)break;size+=value.byteLength;if(size>BACKUP_MAX_BYTES){await reader.cancel();return Response.json({error:'Backup exceeds 20 MB.'},{status:413})}text+=decoder.decode(value,{stream:true})}text+=decoder.decode();
+  const body=JSON.parse(text);
+  if(body.action==='delete'){
+   if(body.confirmed!==true||typeof body.id!=='string')throw Error('Confirm the selected backup deletion.');
+   return Response.json(await managerRequest('/backups/delete',{id:body.id,confirmed:true}));
+  }
+  const backup=backupSchema.parse(body.backup);return Response.json(await managerRequest('/backups/save',backup),{status:201});
+ }catch{return Response.json({error:'Could not save or delete the backup. Check the file and host manager, then retry.'},{status:409})}
+}

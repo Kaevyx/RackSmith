@@ -9,3 +9,6 @@ assert.deepEqual(normalizeWidgetOrder(upgraded),upgraded);
 assert.deepEqual(normalizeHiddenWidgets(['postgres','postgres','invalid']),['postgres']);
 assert.deepEqual(normalizeHiddenWidgets(null),[]);
 console.log('Default PostgreSQL widget, layout preservation and persisted visibility passed.');
+
+assert.equal(upgraded.filter(x=>x==='backups').length,1);
+assert.deepEqual(normalizeHiddenWidgets(['backups']),['backups']);

@@ -21,7 +21,7 @@ import time
 from urllib.parse import urlsplit
 from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 
-DEFAULT_IMAGE = 'ghcr.io/kaevyx/racksmith:1.0.19'
+DEFAULT_IMAGE = 'ghcr.io/kaevyx/racksmith:1.0.20'
 INSTALLATION_METADATA=Path('/usr/local/lib/racksmith/installation.json')
 MANAGER_UNIT=Path('/etc/systemd/system/racksmith-manager.service')
 CLI_WRAPPER=Path('/usr/local/bin/racksmith')
@@ -371,13 +371,20 @@ WantedBy=multi-user.target
 
     def backup(self):
         self.require()
-        target = self.root / 'backups' / (datetime.datetime.now(datetime.timezone.utc).strftime('%Y%m%dT%H%M%S') + '-' + secrets.token_hex(3))
+        backup_root = self.root / 'backups'
+        if backup_root.is_symlink(): raise DeploymentError('Backup directory must not be a symbolic link.')
+        backup_root.mkdir(exist_ok=True, mode=0o700)
+        os.chmod(backup_root,0o700)
+        self.report('backup','Preparing installation backup.')
+        target = backup_root / (datetime.datetime.now(datetime.timezone.utc).strftime('%Y%m%dT%H%M%S') + '-' + secrets.token_hex(3))
         target.mkdir(parents=True, mode=0o700)
         running = bool(self.dc('ps', '--status', 'running', '-q', 'app').stdout.strip())
         self.dc('stop', 'app')
         try:
             self.dc('up', '-d', '--wait', '--wait-timeout', '120', 'postgres', timeout=180)
+            self.report('backup','Exporting the PostgreSQL database.')
             dump = self.dc('exec', '-T', 'postgres', 'pg_dump', '-U', 'homelab', '-d', 'homelab', '-Fc').stdout
+            self.report('backup','Saving app data and encryption keys.')
             export = "const f=require('fs');let o={};for(const n of ['integration-key','session-key']){o[n]=f.readFileSync('/data/'+n,'utf8').trim();if(!/^[a-f0-9]{64}$/i.test(o[n]))process.exit(1)}process.stdout.write(JSON.stringify(o))"
             keys = self.dc('run', '--rm', '--no-deps', '-T', '--entrypoint', 'node', 'app', '-e', export).stdout
             data = self.dc('run', '--rm', '--no-deps', '-T', '--entrypoint', 'tar', 'app', '-czf', '-', '-C', '/data', '.').stdout
@@ -392,6 +399,7 @@ WantedBy=multi-user.target
             raise
         finally:
             if running:
+                self.report('backup','Restarting RackSmith and checking health.')
                 self.healthy()
         print('Private backup saved: ' + str(target))
         return target

@@ -16,11 +16,11 @@ Download `compose.docker.yaml` from the repository into an empty folder. Generat
 
 ```sh
 umask 077
-test ! -e .env.docker && docker run --rm ghcr.io/kaevyx/racksmith:1.0.19 generate-config > .env.docker
+test ! -e .env.docker && docker run --rm ghcr.io/kaevyx/racksmith:1.0.20 generate-config > .env.docker
 docker compose --env-file .env.docker -f compose.docker.yaml up -d
 ```
 
-Open http://localhost:3000. The generated `APP_PASSWORD` in `.env.docker` is your sign-in password. Keep that file private. On PowerShell, use `if (!(Test-Path .env.docker)) { docker run --rm ghcr.io/kaevyx/racksmith:1.0.19 generate-config | Set-Content -Encoding ascii .env.docker }`; protect it with your account’s filesystem permissions. Do not run the generate command over an existing configuration file: it replaces the generated passwords. The generated database password is hex, so it can safely appear in a PostgreSQL URL. If you choose your own database password, URL-encode reserved characters in the app's connection string.
+Open http://localhost:3000. The generated `APP_PASSWORD` in `.env.docker` is your sign-in password. Keep that file private. On PowerShell, use `if (!(Test-Path .env.docker)) { docker run --rm ghcr.io/kaevyx/racksmith:1.0.20 generate-config | Set-Content -Encoding ascii .env.docker }`; protect it with your account’s filesystem permissions. Do not run the generate command over an existing configuration file: it replaces the generated passwords. The generated database password is hex, so it can safely appear in a PostgreSQL URL. If you choose your own database password, URL-encode reserved characters in the app's connection string.
 
 The default port binding is loopback-only. For access from other devices on a trusted LAN/VPN, edit `.env.docker`:
 
@@ -67,6 +67,8 @@ On Windows PowerShell, paste the command onto one line or use backticks instead 
 
 ## Persistent data and backups
 
+Installer-managed deployments provide **Settings → Backup Library** and a default dashboard widget. Inventory exports, CLI backups and update safety backups share `<installation directory>/backups`. The library supports authenticated downloads and confirmed permanent deletion. Rerun the installer to enable the updated host manager; the app does not receive the Docker socket.
+
 Compose creates `postgres_data` (inventory, metrics, incidents, encrypted credentials) and `app_data` (encryption/session keys). Back up both while writes are stopped, or use a PostgreSQL dump plus a secure backup of app_data. Preserve the same integration key when moving an existing database. Use `INTEGRATION_ENCRYPTION_KEY` only when intentionally importing the original 64-character hexadecimal key into a new /data volume; a mismatch with an existing saved key is refused.
 
 Inventory JSON exports do not include credentials, metrics or cryptographic keys and are not a full backup. `docker compose down` preserves named volumes. Adding `-v` deletes them. Do not regenerate the key volume against an existing database.
@@ -81,7 +83,7 @@ For a private CA, mount a PEM bundle read-only and set `NODE_EXTRA_CA_CERTS=/run
 
 ## Image selection and updates
 
-The guided installer pins stable release `1.0.19` by default. `:latest` follows stable releases and can change when pulled; `:edge` follows development. `:1.0.3` selects a release, `:sha-…` selects a build's short commit tag, and `@sha256:…` pins an immutable manifest digest. Use a digest for strict reproducibility. Updates never choose a new application version automatically.
+The guided installer pins stable release `1.0.20` by default. `:latest` follows stable releases and can change when pulled; `:edge` follows development. `:1.0.3` selects a release, `:sha-…` selects a build's short commit tag, and `@sha256:…` pins an immutable manifest digest. Use a digest for strict reproducibility. Updates never choose a new application version automatically.
 
 For managed Linux installations:
 

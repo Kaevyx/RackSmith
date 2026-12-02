@@ -1,6 +1,8 @@
 #!/usr/bin/env python3
 """Host-only deployment manager. Authenticated Unix socket; fixed operations, no shell API."""
 import contextlib
+import tarfile
+import urllib.parse
 import datetime
 import fcntl
 import hmac
@@ -29,6 +31,58 @@ def latest_release():
     return tag[1:]
 
 
+class BackupLibrary:
+    FILES = ('database.dump','keys.json','app-data.tar.gz','.env.docker','compose.docker.yaml','manifest.json')
+    def __init__(self, root):
+        self.root = Path(root)/'backups'
+        if self.root.is_symlink(): raise rs.DeploymentError('Backup directory must not be a symbolic link.')
+        self.root.mkdir(exist_ok=True, mode=0o700)
+        os.chmod(self.root,0o700)
+
+    def path(self, identifier):
+        if not isinstance(identifier,str) or not re.fullmatch(r'(?:inventory-)?\d{8}T\d{6}-[a-f0-9]{6}(?:\.json)?',identifier):
+            raise rs.DeploymentError('Invalid backup identifier.')
+        path=self.root/identifier
+        if path.is_symlink() or not path.exists(): raise rs.DeploymentError('Backup not found.')
+        if path.is_dir():
+            if any(x.is_symlink() or not x.is_file() or x.name not in self.FILES for x in path.iterdir()):
+                raise rs.DeploymentError('Backup contains unsupported files.')
+        elif not identifier.startswith('inventory-') or not identifier.endswith('.json'):
+            raise rs.DeploymentError('Invalid inventory backup.')
+        return path
+
+    def listing(self):
+        items=[]
+        for candidate in self.root.iterdir():
+            try:
+                path=self.path(candidate.name)
+                files=list(path.iterdir()) if path.is_dir() else [path]
+                complete=not path.is_dir() or all((path/name).is_file() for name in self.FILES)
+                items.append({'id':path.name,'kind':'installation' if path.is_dir() else 'inventory',
+                    'bytes':sum(x.stat().st_size for x in files),'complete':complete,
+                    'createdAt':datetime.datetime.fromtimestamp(path.stat().st_mtime,datetime.timezone.utc).isoformat()})
+            except (rs.DeploymentError,OSError): continue
+        items.sort(key=lambda x:x['createdAt'],reverse=True)
+        return {'available':True,'directory':str(self.root),'total':len(items),'bytes':sum(x['bytes'] for x in items),'items':items[:200]}
+
+    def save_inventory(self, data):
+        if not isinstance(data,dict) or data.get('version') not in (1,2) or not isinstance(data.get('entries'),list):
+            raise rs.DeploymentError('Invalid inventory backup.')
+        payload=json.dumps(data).encode()
+        if len(payload)>20*1024*1024: raise rs.DeploymentError('Backup exceeds 20 MB.')
+        identifier='inventory-'+datetime.datetime.now(datetime.timezone.utc).strftime('%Y%m%dT%H%M%S')+'-'+secrets.token_hex(3)+'.json'
+        rs.atomic_write(self.root/identifier,payload,exclusive=True)
+        return {'id':identifier}
+
+    def delete(self, identifier):
+        path=self.path(identifier)
+        if path.is_dir():
+            for child in path.iterdir(): child.unlink()
+            path.rmdir()
+        else: path.unlink()
+        return {'deleted':True}
+
+
 class Manager:
     def __init__(self, root, project):
         self.root, self.project = Path(root).resolve(), project
@@ -45,6 +99,7 @@ class Manager:
         os.chown(self.token_file,1001,1001)
         os.chmod(self.token_file,0o400)
         self.lock = threading.Lock()
+        self.backup_cache = None
         self.runtime_cache = None
         self.runtime_lock = threading.Lock()
         self.job = None
@@ -61,7 +116,7 @@ class Manager:
         rs.atomic_write(self.status_file,json.dumps(self.job).encode())
 
     def status(self):
-        return {'available':True,'protocol':3,'capabilities':['runtime','restart'],'job':self.job}
+        return {'available':True,'protocol':4,'capabilities':['runtime','restart','backups'],'job':self.job}
 
     def runtime(self):
         with self.runtime_lock:
@@ -88,7 +143,7 @@ class Manager:
         self.save()
 
     def submit(self, data):
-        if not isinstance(data,dict) or data.get('action') not in ('password','update','restart'):
+        if not isinstance(data,dict) or data.get('action') not in ('password','update','restart','backup'):
             raise rs.DeploymentError('Unsupported management action.')
         with self.lock:
             if self.job and self.job['status'] in ('queued','running'):
@@ -136,6 +191,10 @@ class Manager:
                 self.save()
                 if data['action']=='password':
                     deployment.rotate(password=data['newPassword'])
+                elif data['action']=='backup':
+                    self.report('backup','Creating a private installation backup. RackSmith will briefly reconnect.')
+                    self.job['backupId']=deployment.backup().name
+                    self.backup_cache=None
                 elif data['action']=='restart':
                     self.report('restarting','Restarting only the RackSmith application container.')
                     deployment.dc('restart','app')
@@ -152,7 +211,7 @@ class Manager:
                     if not re.fullmatch(r'\d+\.\d+\.\d+',current) or tuple(map(int,version.split('.'))) <= tuple(map(int,current.split('.'))):
                         raise rs.DeploymentError('This installation is already at or ahead of the latest stable release.')
                     deployment.update('ghcr.io/kaevyx/racksmith:'+version)
-                self.job.update(status='completed',stage='complete',completedAt=datetime.datetime.now(datetime.timezone.utc).isoformat(),message='Password saved. Sign in with your new password.' if data['action']=='password' else 'RackSmith restarted and health checks passed.' if data['action']=='restart' else 'Update installed and health checks passed.')
+                self.job.update(status='completed',stage='complete',completedAt=datetime.datetime.now(datetime.timezone.utc).isoformat(),message='Password saved. Sign in with your new password.' if data['action']=='password' else 'RackSmith restarted and health checks passed.' if data['action']=='restart' else 'Installation backup completed.' if data['action']=='backup' else 'Update installed and health checks passed.')
         except Exception:
             # No raw Docker output, exceptions, request body or passwords in logs/status.
             self.job.update(status='failed',message='Operation failed. Run racksmith doctor. The CLI retains recovery configuration and update backups; check the host before retrying.')
@@ -184,6 +243,42 @@ class Handler(http.server.BaseHTTPRequestHandler):
         if self.command=='GET' and self.path=='/runtime':
             try:self.reply(200,{'container':manager.runtime()})
             except Exception:self.reply(503,{'error':'Could not read RackSmith container information.'})
+            return
+        if self.path.startswith('/backups'):
+            try:
+                with open(manager.root/'.management.lock','a') as lock:
+                    fcntl.flock(lock,fcntl.LOCK_EX|fcntl.LOCK_NB)
+                    library=BackupLibrary(manager.root)
+                    parsed=urllib.parse.urlsplit(self.path)
+                    if self.command=='GET' and parsed.path=='/backups':
+                        if not manager.backup_cache or time.monotonic()-manager.backup_cache[0]>=10:
+                            manager.backup_cache=(time.monotonic(),library.listing())
+                        self.reply(200,manager.backup_cache[1]);return
+                    if self.command=='GET' and parsed.path=='/backups/download':
+                        identifier=urllib.parse.parse_qs(parsed.query).get('id',[''])[0]
+                        path=library.path(identifier)
+                        self.send_response(200)
+                        self.send_header('Content-Type','application/gzip' if path.is_dir() else 'application/json')
+                        self.send_header('Content-Disposition','attachment; filename="'+identifier+('.tar.gz' if path.is_dir() else '')+'"')
+                        self.end_headers()
+                        if path.is_dir():
+                            with tarfile.open(fileobj=self.wfile,mode='w|gz') as archive:
+                                for name in library.FILES:
+                                    if (path/name).is_file(): archive.add(path/name,arcname=identifier+'/'+name,recursive=False)
+                        else:
+                            with path.open('rb') as source:
+                                while chunk:=source.read(65536): self.wfile.write(chunk)
+                        return
+                    length=int(self.headers.get('Content-Length','0'))
+                    if self.command!='POST' or not 0<length<=21*1024*1024: raise rs.DeploymentError('Invalid backup request.')
+                    data=json.loads(self.rfile.read(length))
+                    if parsed.path=='/backups/save':
+                        result=library.save_inventory(data);manager.backup_cache=None;self.reply(200,result);return
+                    if parsed.path=='/backups/delete' and data.get('confirmed') is True:
+                        result=library.delete(data.get('id'));manager.backup_cache=None;self.reply(200,result);return
+                    raise rs.DeploymentError('Unknown backup operation.')
+            except (OSError,ValueError,rs.DeploymentError):
+                self.reply(409,{'error':'Backup operation unavailable. Check the backup identifier and wait for any host operation to finish.'})
             return
         if self.command!='POST' or self.path!='/jobs':
             self.reply(404,{'error':'Unknown operation.'});return

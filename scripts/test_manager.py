@@ -116,8 +116,63 @@ class ManagerTests(unittest.TestCase):
             host.report('download','Downloading image layers.',downloadedBytes=20,totalBytes=100,downloadPercent=20)
             saved=json.loads(host.status_file.read_text())
             self.assertEqual(saved['stage'],'download');self.assertEqual(saved['downloadPercent'],20)
-            self.assertEqual(host.status()['protocol'],3)
+            self.assertEqual(host.status()['protocol'],4)
             self.assertIn('restart',host.status()['capabilities'])
 
 
 if __name__=='__main__':unittest.main()
+
+
+class BackupLibraryTests(unittest.TestCase):
+    def test_inventory_private_storage_listing_and_deletion(self):
+        with tempfile.TemporaryDirectory() as folder:
+            library=manager.BackupLibrary(folder)
+            saved=library.save_inventory({'version':2,'entries':[]})
+            path=library.path(saved['id'])
+            self.assertEqual(path.parent,Path(folder)/'backups')
+            self.assertEqual(path.stat().st_mode & 0o777,0o600)
+            self.assertEqual(library.root.stat().st_mode & 0o777,0o700)
+            listing=library.listing()
+            self.assertEqual(listing['total'],1)
+            self.assertEqual(listing['items'][0]['kind'],'inventory')
+            self.assertNotIn('entries',json.dumps(listing))
+            library.delete(saved['id'])
+            self.assertEqual(library.listing()['total'],0)
+
+    def test_legacy_full_backup_and_incomplete_backup(self):
+        with tempfile.TemporaryDirectory() as folder:
+            library=manager.BackupLibrary(folder)
+            full=library.root/'20261201T120000-abcdef';full.mkdir()
+            for name in library.FILES: (full/name).write_bytes(b'private secret')
+            partial=library.root/'20261201T120001-abcdef';partial.mkdir()
+            (partial/'database.dump').write_bytes(b'partial')
+            listing=library.listing()
+            self.assertEqual(listing['total'],2)
+            self.assertEqual(sum(x['complete'] for x in listing['items']),1)
+            self.assertNotIn('private secret',json.dumps(listing))
+            library.delete(full.name)
+            self.assertFalse(full.exists())
+            self.assertTrue(partial.exists())
+
+    def test_rejects_traversal_symlinks_and_unexpected_contents(self):
+        with tempfile.TemporaryDirectory() as folder:
+            library=manager.BackupLibrary(folder)
+            for identifier in ('../.env.docker','/etc/passwd','inventory-bad.json','20261201T120000-abcdef/../x'):
+                with self.assertRaises(rs.DeploymentError):library.path(identifier)
+            outside=Path(folder)/'outside';outside.write_text('keep')
+            link=library.root/'inventory-20261201T120000-abcdef.json';link.symlink_to(outside)
+            with self.assertRaises(rs.DeploymentError):library.delete(link.name)
+            full=library.root/'20261201T120000-abcdef';full.mkdir();(full/'unknown').write_text('keep')
+            with self.assertRaises(rs.DeploymentError):library.delete(full.name)
+            self.assertTrue(outside.exists());self.assertTrue((full/'unknown').exists())
+            self.assertEqual(library.listing()['total'],0)
+
+    def test_backup_worker_uses_existing_deployment_backup(self):
+        with tempfile.TemporaryDirectory() as folder:
+            host=ManagerTests().create(folder)
+            host.job={'id':'fixture','action':'backup','status':'queued'}
+            with patch.object(rs.Deployment,'require'),patch.object(rs.Deployment,'backup',return_value=Path(folder)/'backups'/'20261201T120000-abcdef') as backup:
+                host.work({'action':'backup','currentPassword':'b'*32})
+            backup.assert_called_once()
+            self.assertEqual(host.job['status'],'completed')
+            self.assertEqual(host.job['backupId'],'20261201T120000-abcdef')
