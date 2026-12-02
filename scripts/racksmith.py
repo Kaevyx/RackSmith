@@ -21,7 +21,7 @@ import time
 from urllib.parse import urlsplit
 from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 
-DEFAULT_IMAGE = 'ghcr.io/kaevyx/racksmith:1.0.22'
+DEFAULT_IMAGE = 'ghcr.io/kaevyx/racksmith:1.0.23'
 INSTALLATION_METADATA=Path('/usr/local/lib/racksmith/installation.json')
 MANAGER_UNIT=Path('/etc/systemd/system/racksmith-manager.service')
 CLI_WRAPPER=Path('/usr/local/bin/racksmith')

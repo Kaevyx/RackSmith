@@ -75,3 +75,5 @@ The default Compose binding is localhost-only. Use HTTPS or a VPN for remote acc
 ## Licence
 
 [MIT](LICENSE) · Kaevyx
+
+See [Nginx Proxy Manager monitoring](docs/NPM.md) for read-only API setup, 2FA, permissions and networking.

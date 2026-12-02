@@ -10,7 +10,7 @@ import CheckDiagnostics,{type Diagnostics} from './check-diagnostics';
 import ScheduleBadge from './schedule-badge';
 export type MonitoringSummary={id:string;samples:number;successful:number;average:number|null;http_status:number|null};
 export type MonitoringConnection={id:string;name:string;description:string;type:string;entryId:string|null;configured:boolean};
-export const integrationTarget:Record<string,string>={proxmox:'cluster',unifi:'unifi',postgres:'postgres',truenas:'truenas',technitium:'technitium'};
+export const integrationTarget:Record<string,string>={proxmox:'cluster',unifi:'unifi',postgres:'postgres',truenas:'truenas',technitium:'technitium',npm:'npm'};
 export default function EndpointOverview({entry,summary,connection,onCheck,busy,connected,onEdit,onSettings,onSelect,onReload,onDelete}:{entry:Entry;summary?:MonitoringSummary;connection?:MonitoringConnection;onCheck:(id?:string)=>Promise<void>;busy:boolean;connected:boolean;onEdit:(e:Entry)=>void;onSettings:(id?:string)=>void;onSelect:(id:string|null)=>void;onReload:()=>Promise<void>;onDelete:(entry:Entry)=>void}){
  const {UK_TIME,UK_DATE_TIME}=useDateFormats();
 
