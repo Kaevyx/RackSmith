@@ -1,3 +1,4 @@
+import {ensureOptionalProfileSubtitle} from './workspace-profile.mjs';
 import {ensureHealthSchema} from './health-runner.mjs';
 import {Pool} from 'pg';
 import type {Entry} from './types';
@@ -16,7 +17,8 @@ export async function db(){
   await p.query('CREATE INDEX IF NOT EXISTS checks_entry_time ON checks(entry_id,checked_at DESC,id DESC)');
   await p.query(`CREATE TABLE IF NOT EXISTS workspace (id INTEGER PRIMARY KEY CHECK(id=1),name TEXT NOT NULL DEFAULT 'My homelab',description TEXT NOT NULL DEFAULT 'Personal workspace')`);
   await p.query('INSERT INTO workspace(id) VALUES(1) ON CONFLICT DO NOTHING');
-  await p.query(`ALTER TABLE workspace ADD COLUMN IF NOT EXISTS display_name TEXT NOT NULL DEFAULT 'Lab Administrator', ADD COLUMN IF NOT EXISTS profile_subtitle TEXT NOT NULL DEFAULT 'Local Workspace'`);
+  await p.query(`ALTER TABLE workspace ADD COLUMN IF NOT EXISTS display_name TEXT NOT NULL DEFAULT 'Lab Administrator', ADD COLUMN IF NOT EXISTS profile_subtitle TEXT NOT NULL DEFAULT ''`);
+  await ensureOptionalProfileSubtitle(p);
   await p.query("ALTER TABLE workspace ADD COLUMN IF NOT EXISTS time_zone TEXT NOT NULL DEFAULT 'Europe/London', ADD COLUMN IF NOT EXISTS time_format TEXT NOT NULL DEFAULT '24h', ADD COLUMN IF NOT EXISTS fixed_header BOOLEAN NOT NULL DEFAULT FALSE");
   await p.query('ALTER TABLE workspace ADD COLUMN IF NOT EXISTS profile_image BYTEA, ADD COLUMN IF NOT EXISTS profile_image_updated_at TIMESTAMPTZ');
   await p.query('CREATE TABLE IF NOT EXISTS integrations (id TEXT PRIMARY KEY,url TEXT NOT NULL,token_id TEXT NOT NULL,secret TEXT NOT NULL)');
