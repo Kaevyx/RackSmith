@@ -129,6 +129,9 @@ console.log('Real Docker HTTPS agent checks passed: TLS, token rejection, resour
                         for index in range(9):
                             status,_=request('/api/entries','POST',{'name':f'Example Endpoint {index+1}','kind':'server' if index%2 else 'service','type':'Custom','url':f'https://example-{index}.invalid','host':f'example-{index}.invalid','description':'Disposable dashboard layout fixture','checkMode':'manual','checkInterval':60})
                             assert status==201
+                    if os.environ.get('RACKSMITH_CATALOG_UI')=='1':
+                        status,_=request('/api/entries','POST',{'name':'Example DNS','kind':'server','type':'Technitium DNS','url':'https://dns.example.invalid','host':'dns.example.invalid','description':'Disposable catalog fixture','checkMode':'manual','checkInterval':60})
+                        assert status==201
                     print('Docker browser fixture ready at '+base,flush=True)
                     marker=root/'.local'/'docker-ui-done'
                     for _ in range(180):
