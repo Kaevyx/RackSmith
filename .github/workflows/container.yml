@@ -118,7 +118,7 @@ jobs:
               if (error.status !== 404) throw error;
               await github.rest.repos.createRelease({
                 ...context.repo, tag_name: tag, name: `RackSmith ${tag}`,
-                generate_release_notes: true, draft: false, prerelease: false,
+                generate_release_notes: false, draft: false, prerelease: false,
                 body: notes
               });
             }
