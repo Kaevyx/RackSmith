@@ -125,6 +125,10 @@ console.log('Real Docker HTTPS agent checks passed: TLS, token rejection, resour
                 after=request('/api/docker')[1]['hosts'][0]['sampledAt']
                 assert before!=after,'Worker did not refresh the saved Docker host'
                 if os.environ.get('RACKSMITH_DOCKER_UI')=='1':
+                    if os.environ.get('RACKSMITH_OVERVIEW_UI')=='1':
+                        for index in range(9):
+                            status,_=request('/api/entries','POST',{'name':f'Example Endpoint {index+1}','kind':'server' if index%2 else 'service','type':'Custom','url':f'https://example-{index}.invalid','host':f'example-{index}.invalid','description':'Disposable dashboard layout fixture','checkMode':'manual','checkInterval':60})
+                            assert status==201
                     print('Docker browser fixture ready at '+base,flush=True)
                     marker=root/'.local'/'docker-ui-done'
                     for _ in range(180):

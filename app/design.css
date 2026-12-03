@@ -231,3 +231,44 @@ dialog.backup-library-dialog{position:fixed;inset:0;height:fit-content;margin:au
 .activity-panel h2{display:flex;align-items:center;gap:9px}.activity-panel .monitor-table-wrap{overflow-x:auto;margin:20px 0}.activity-panel .monitor-table{width:100%}.backup-run-history{margin-top:24px;border-top:1px solid var(--line);padding-top:24px}.backup-run-history>div{display:flex;align-items:center;justify-content:space-between;gap:16px;padding:14px 0;border-bottom:1px solid var(--line)}.backup-run-history small{display:block;margin-top:7px;font-size:11px;color:var(--muted)}
 
 .docker-dashboard-toolbar{display:flex;gap:10px;flex-wrap:wrap}.docker-dashboard .monitor-table{width:100%}.docker-dashboard-controls .docker-actions{margin-top:0}.docker-dashboard-controls .secondary{padding:8px 10px}.docker-dashboard .docker-action-success{display:block;color:var(--green);font-size:11px;margin-top:8px}.docker-dashboard td:first-child{min-width:160px}.docker-dashboard td:last-child{min-width:180px}.docker-dashboard .monitor-table-wrap{max-height:520px;overflow:auto}
+
+/* Overview: scan health first, then inventory, monitoring and recovery. */
+.dashboard-widget-grid{display:grid;grid-template-columns:minmax(0,1fr);gap:24px;align-items:start}
+.dashboard-widget-grid>.dashboard-widget{margin-bottom:0;scroll-margin-top:100px}
+.dashboard-widget-wide{grid-column:1/-1}
+.dashboard-widget-grid .widget-content>.panel{margin-bottom:0}
+.dashboard-section-links{display:flex;flex-wrap:wrap;gap:8px;margin:0 0 24px;padding:0;overflow:visible}
+.dashboard-section-links button{display:inline-flex;align-items:center;gap:9px;border:1px solid var(--line);border-radius:20px;padding:9px 13px;color:var(--muted);background:var(--surface);font:inherit;font-size:11px;white-space:nowrap;cursor:pointer}
+.dashboard-section-links button:hover{border-color:var(--accent);color:var(--accent);background:var(--accent-soft)}
+.dashboard-section-links button:focus-visible{outline:2px solid var(--accent);outline-offset:3px}
+.dashboard-widget-compact>.widget-content>.panel>.section-heading{flex-wrap:wrap;gap:14px}
+.dashboard-widget-compact .section-heading .integration-actions{flex-wrap:wrap}
+.dashboard-widget-compact .postgres-widget-metrics{grid-template-columns:repeat(2,minmax(0,1fr))}
+.dashboard-widget-compact .postgres-widget-metrics>div{padding:13px}
+.dashboard-widget-compact .postgres-widget-metrics strong{font-size:16px}
+.dashboard-widget-compact .monitor-table-wrap{overflow-x:auto}
+.changelog-widget h2{display:flex;align-items:center;gap:9px}
+.changelog-version-row{display:flex;justify-content:space-between;align-items:center;gap:12px;flex-wrap:wrap;margin-bottom:18px}
+.changelog-installed{display:flex;align-items:center;gap:9px;font-size:11px;color:var(--muted)}
+.changelog-installed strong{font-size:16px;color:var(--text)}
+.changelog-update{display:inline-flex;gap:6px;align-items:center;border:1px solid color-mix(in srgb,var(--accent) 35%,var(--line));background:var(--accent-soft);color:var(--accent);font:inherit;font-size:11px;padding:7px 10px;border-radius:7px;cursor:pointer}
+.changelog-summary{font-size:12px;line-height:1.8;color:var(--muted);display:-webkit-box;-webkit-line-clamp:4;-webkit-box-orient:vertical;overflow:hidden}
+.changelog-highlights{list-style:none;padding:0;margin:18px 0 22px;display:grid;gap:12px}
+.changelog-highlights li{position:relative;padding-left:16px;line-height:1.7;font-size:12px;color:var(--text);overflow-wrap:anywhere}
+.changelog-highlights li::before{content:'';position:absolute;left:0;top:8px;width:5px;height:5px;border-radius:50%;background:var(--accent)}
+.changelog-actions{display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap;margin-top:20px;padding-top:18px;border-top:1px solid var(--line)}
+.dashboard-changelog-dialog{position:fixed;inset:0;transform:none;margin:auto;padding:0;width:min(880px,calc(100vw - 32px));max-height:85dvh;overflow:hidden}
+.dashboard-changelog-dialog[open]{display:flex;flex-direction:column}
+.dashboard-changelog-dialog::backdrop{background:#030810b3;backdrop-filter:blur(6px)}
+.dashboard-changelog-heading{position:relative;padding:26px 64px 22px 26px;border-bottom:1px solid var(--line)}
+.dashboard-changelog-heading h2{margin:10px 0 0;font-size:22px}
+.dashboard-changelog-body{min-height:0;overflow-y:auto;padding:22px;overscroll-behavior:contain}
+.dashboard-changelog-dialog .release-notes{margin:0}
+.dashboard-changelog-dialog .release-notes-content{max-height:none;overflow:visible}
+.dashboard-changelog-footer{display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:12px;padding:18px 24px;border-top:1px solid var(--line)}
+@media(min-width:1400px){.dashboard-widget-grid{grid-template-columns:repeat(2,minmax(0,1fr))}}
+@media(max-width:760px){.dashboard-widget-grid{gap:18px}.dashboard-section-links{gap:6px;margin-bottom:20px}.dashboard-section-links button{font-size:10px;padding:8px 11px}.dashboard-changelog-body{padding:14px}.dashboard-changelog-heading{padding:22px 56px 18px 20px}.dashboard-changelog-heading h2{font-size:19px}.dashboard-changelog-footer{padding:16px 20px}.changelog-version-row{align-items:flex-start}}
+
+.overview-inventory-footer{display:flex;align-items:center;justify-content:space-between;gap:14px;flex-wrap:wrap;padding:18px 24px;border-top:1px solid var(--line)}.overview-inventory-footer>span{font-size:11px;color:var(--subtle)}.overview-inventory-footer>div{display:flex;align-items:center;flex-wrap:wrap;gap:16px}@media(max-width:760px){.overview-inventory-footer{padding:16px 20px}.overview-inventory-footer>div{gap:12px}}
+
+.dashboard-section-links button svg{width:12px;height:12px}

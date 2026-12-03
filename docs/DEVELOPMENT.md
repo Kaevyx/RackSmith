@@ -172,3 +172,10 @@ Host completion history and new backup metadata require the matching updated Lin
 Host activity attribution is captured from the server-side workspace profile when a job is submitted and persisted with the job. Importing host history must not substitute the current profile name. Older host events without recorded initiator data are labelled User (Name Not Recorded); previously inferred names on those events are cleared without deleting the events. Scheduled jobs remain System events.
 
 The Overview Docker widget uses the existing Docker snapshot and action API. It respects host management permission, restricted-agent container labels, connection freshness and current container state. Every state change requires a confirmation dialog. A state change while that dialog is open disables its outdated action. Backend permissions, host/container identity checks, rate limits and auditing still apply.
+
+
+## Overview Layout and Changelog
+
+Overview uses a responsive widget grid, quick section navigation and an inventory preview of six matching entries. Show More expands that preview; the Services and Servers pages continue to show the complete matching directory. Existing widget order/visibility preferences are retained, and new widgets are appended to saved layouts rather than resetting them. Compact widgets pair only when adjacent; unpaired widgets fill the row. Hidden or unavailable widgets are omitted from section navigation.
+
+The default-enabled RackSmith Changelog widget reads the installed version’s release notes from the existing /api/system/updates endpoint, reusing release-note caching and the shared renderer. A newer available version links to Update Settings rather than being presented as installed. Full notes open in a centred native dialog, and the widget supports loading, unavailable/cached states and explicit refresh. It can be hidden/restored through Arrange Widgets. No separate release polling service or credentials are introduced.
