@@ -17,6 +17,33 @@ from test_deployment import settings
 
 
 class ManagerTests(unittest.TestCase):
+    def test_terminal_activity_persists_without_credentials(self):
+        with tempfile.TemporaryDirectory() as folder:
+            host=self.create(folder)
+            host.job={'id':'fixture-job','action':'backup','status':'failed','source':'scheduled','message':'Safe failure','currentPassword':'never-log-this','newPassword':'nor-this'}
+            host.save();host.save()
+            history=json.loads(host.activity_file.read_text())
+            self.assertEqual(len(history),1)
+            self.assertEqual(history[0]['source'],'scheduled')
+            self.assertEqual(history[0]['status'],'failed')
+            self.assertNotIn('never-log-this',json.dumps(history))
+            self.assertNotIn('nor-this',json.dumps(history))
+            restarted=self.create(folder)
+            self.assertEqual(restarted.activity,history)
+
+    def test_backup_metadata_is_safe_and_failed_backups_are_incomplete(self):
+        with tempfile.TemporaryDirectory() as folder:
+            library=manager.BackupLibrary(folder)
+            target=library.root/'20261203T170000-abcdef';target.mkdir()
+            for name in library.FILES:(target/name).write_text('secret-content')
+            (target/'manifest.json').write_text(json.dumps({'format':1,'source':'update','status':'failed','startedAt':'2026-12-03T17:00:00Z','secret':'never-show'}))
+            item=library.listing()['items'][0]
+            self.assertFalse(item['complete'])
+            self.assertEqual(item['metadata']['source'],'update')
+            self.assertNotIn('never-show',json.dumps(item))
+            self.assertNotIn('secret-content',json.dumps(item))
+            self.assertEqual(len(item['files']),len(library.FILES))
+
     def test_agent_actions_need_password_and_fixed_operation(self):
         with tempfile.TemporaryDirectory() as folder:
             host=self.create(folder)

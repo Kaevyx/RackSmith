@@ -1,3 +1,4 @@
+import {auditAction} from '@/lib/audit-action';
 import {z} from 'zod';
 import {db} from '@/lib/db';
 import {localOrAdministratorAccess} from '@/lib/request-access';
@@ -14,7 +15,7 @@ export async function GET(request:Request){
  if(!await localOrAdministratorAccess(request))return Response.json({error:'Sign in to view Docker monitoring.'},{status:401});
  try{const pool=await db(),url=new URL(request.url),entryId=url.searchParams.get('refresh');if(entryId){if(!z.uuid().safeParse(entryId).success)return Response.json({error:'Invalid Docker host.'},{status:400});await syncDockerHost(pool,entryId,{force:true})}return Response.json(await dockerStatus(pool),{headers:{'Cache-Control':'no-store'}})}catch{return Response.json({error:'Docker monitoring is unavailable.'},{status:503})}
 }
-export async function POST(request:Request){
+async function handlePOST(request:Request){
  if(!sameOrigin(request))return Response.json({error:'Origin rejected.'},{status:403});
  if(!await localOrAdministratorAccess(request))return Response.json({error:'Sign in to configure Docker.'},{status:401});
  if(Date.now()-since>300000){since=Date.now();attempts=0}if(attempts++>=30)return Response.json({error:'Too many Docker requests. Wait five minutes.'},{status:429,headers:{'Retry-After':'300'}});
@@ -24,3 +25,5 @@ export async function POST(request:Request){
  const parsed=control.safeParse(body);if(!parsed.success)return Response.json({error:'Confirm a supported Docker container action.'},{status:400});return Response.json(await dockerAction(pool,parsed.data));
  }catch(error){return Response.json({error:error instanceof DockerError?error.message:'Docker request failed. Check the connection settings and try again.'},{status:error instanceof DockerError&&error.code==='permission'?403:400,headers:{'Cache-Control':'no-store'}})}
 }
+
+export const POST=auditAction('Docker','Submit Docker',handlePOST);

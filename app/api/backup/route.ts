@@ -1,3 +1,4 @@
+import {auditAction} from '@/lib/audit-action';
 import {sameOrigin} from '@/lib/request-origin';
 import {db} from '@/lib/db';
 import {exportInventory} from '@/lib/inventory-export.mjs';
@@ -5,7 +6,7 @@ import {backupSchema,backupV2,importOptions,BACKUP_MAX_BYTES} from '@/lib/backup
 import {importInventory} from '@/lib/inventory-import.mjs';
 export const runtime='nodejs';
 export const dynamic='force-dynamic';
-export async function GET(){
+async function handleGET(){
  let client;try{
   client=await(await db()).connect();const backup=backupV2.parse(await exportInventory(client));
   const json=JSON.stringify(backup,null,2);
@@ -13,7 +14,7 @@ export async function GET(){
   return new Response(json,{headers:{'Content-Type':'application/json','Content-Disposition':'attachment; filename="racksmith-inventory.json"','Cache-Control':'no-store'}});
  }catch{await client?.query('ROLLBACK').catch(()=>{});return Response.json({error:'Could not export the complete inventory. No partial backup was created.'},{status:503})}finally{client?.release()}
 }
-export async function POST(request:Request){
+async function handlePOST(request:Request){
  if(!sameOrigin(request))return Response.json({error:'Origin rejected'},{status:403});
  let body;try{
   const reader=request.body?.getReader();if(!reader)return Response.json({error:'Choose a JSON backup.'},{status:400});
@@ -30,3 +31,7 @@ export async function POST(request:Request){
   await client.query('COMMIT');return Response.json({...result,preview},{headers:{'Cache-Control':'no-store'}});
  }catch{await client?.query('ROLLBACK').catch(()=>{});return Response.json({error:'Import failed. No inventory changes were committed.'},{status:503})}finally{client?.release()}
 }
+
+export const POST=auditAction('Import & Export','Import Inventory',handlePOST);
+
+export const GET=auditAction('Import & Export','Download Inventory Export',handleGET);

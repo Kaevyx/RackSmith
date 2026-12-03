@@ -1,3 +1,4 @@
+import json
 """Run with python3 -m unittest discover -s scripts -p test_deployment.py."""
 import argparse
 import contextlib
@@ -264,7 +265,17 @@ class DeploymentTests(unittest.TestCase):
                     deployment.rotate()
             self.assertEqual(rs.read_config(deployment.env),settings())
 
-    def test_backup_failure_restarts_app_and_leaves_no_manifest(self):
+    def test_restore_rejects_failed_and_running_backups_before_operations(self):
+        with tempfile.TemporaryDirectory() as folder:
+            source=Path(folder)/'source';source.mkdir()
+            deployment=rs.Deployment(folder)
+            for status in ('failed','running'):
+                (source/'manifest.json').write_text(json.dumps({'format':1,'status':status}))
+                with patch.object(deployment,'backup') as backup,patch.object(deployment,'dc') as dc:
+                    with self.assertRaises(rs.DeploymentError):deployment.restore(source,True)
+                    backup.assert_not_called();dc.assert_not_called()
+
+    def test_backup_failure_restarts_app_and_records_failure(self):
         with tempfile.TemporaryDirectory() as folder:
             deployment=rs.Deployment(folder)
             deployment.values=settings()
@@ -274,7 +285,10 @@ class DeploymentTests(unittest.TestCase):
             with patch.object(deployment,'require'), patch.object(deployment,'dc',side_effect=dc), patch.object(deployment,'healthy') as healthy, contextlib.redirect_stderr(io.StringIO()):
                 with self.assertRaises(rs.DeploymentError): deployment.backup()
                 healthy.assert_called_once()
-            self.assertFalse(list((Path(folder)/'backups').rglob('manifest.json')))
+            manifest=json.loads(next((Path(folder)/'backups').rglob('manifest.json')).read_text())
+            self.assertEqual(manifest['status'],'failed')
+            self.assertEqual(manifest['source'],'manual')
+            self.assertNotIn('dump failed',json.dumps(manifest))
 
 
 if __name__ == '__main__':

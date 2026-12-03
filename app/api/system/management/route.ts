@@ -1,3 +1,4 @@
+import {auditAction} from '@/lib/audit-action';
 import {NextResponse} from 'next/server';
 import {setupStatus} from '@/lib/admin-credentials.mjs';
 import {renewSetupSession} from '@/lib/setup-session';
@@ -12,7 +13,7 @@ export async function GET(){
  if(!await authenticatedAdmin())return Response.json({error:'Sign in to manage this installation.'},{status:401});
  try{return renewSetupSession(NextResponse.json(await managerRequest('/status'),{headers:{'Cache-Control':'no-store'}}))}catch{return Response.json({available:false,error:'Host management is unavailable. Rerun the updated Linux installer on the Docker host. Manual Docker and native LXC installations can still use their deployment tools.'},{headers:{'Cache-Control':'no-store'}})}
 }
-export async function POST(request:Request){
+async function handlePOST(request:Request){
  if(!sameOrigin(request))return Response.json({error:'Origin rejected'},{status:403});
  if(!await authenticatedAdmin())return Response.json({error:'Sign in to manage this installation.'},{status:401});
  const body=await request.text();if(body.length>4096)return Response.json({error:'Request too large.'},{status:413});
@@ -27,3 +28,5 @@ export async function POST(request:Request){
  if(data.setupPassword===true&&(!keepSignedIn||data.confirmPassword!==data.newPassword))return Response.json({error:'Confirm your new password during first-time setup.'},{status:409});
  try{const result=await managerRequest('/jobs',{action:data.action,currentPassword:process.env.APP_PASSWORD,...(data.action==='password'?{newPassword:data.newPassword}:{version:data.version})});const response=NextResponse.json(result,{status:202,headers:{'Cache-Control':'no-store'}});if(keepSignedIn)response.cookies.set(setupSessionCookie,createSessionForRevision(data.newPassword),{httpOnly:true,path:'/',sameSite:'strict',secure:process.env.PUBLIC_URL?.startsWith('https:')||false,maxAge:300});return response}catch(error){return Response.json({error:(error as Error).message},{status:409})}
 }
+
+export const POST=auditAction('Host Management','Submit Host Management',handlePOST);

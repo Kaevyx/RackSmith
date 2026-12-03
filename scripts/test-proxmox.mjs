@@ -2,7 +2,7 @@ import fs from 'node:fs';
 import assert from 'node:assert/strict';
 import ts from 'typescript';
 const encode=s=>'data:text/javascript;base64,'+Buffer.from(s).toString('base64');
-const compile=p=>ts.transpileModule(fs.readFileSync(new URL('../'+p,import.meta.url),'utf8'),{compilerOptions:{module:ts.ModuleKind.ESNext,target:ts.ScriptTarget.ES2022}}).outputText;
+const compile=p=>ts.transpileModule(fs.readFileSync(new URL('../'+p,import.meta.url),'utf8'),{compilerOptions:{module:ts.ModuleKind.ESNext,target:ts.ScriptTarget.ES2022}}).outputText.replace(/import .*?from ['\"]@\/lib\/audit-action['\"];?/, 'const auditAction=(_category,_action,handler)=>handler;');
 const configStub=encode('export async function proxmoxConfig(){return {url:process.env.PROXMOX_URL,id:process.env.PROXMOX_TOKEN_ID,secret:process.env.PROXMOX_TOKEN_SECRET}}');
 const helper=encode(compile('lib/proxmox.ts').replaceAll("'@/lib/integration-config'",JSON.stringify(configStub)));
 const originHelper=encode(compile('lib/request-origin.ts'));

@@ -59,12 +59,27 @@ class BackupLibrary:
                 path=self.path(candidate.name)
                 files=list(path.iterdir()) if path.is_dir() else [path]
                 complete=not path.is_dir() or all((path/name).is_file() for name in self.FILES)
+                if self.metadata(path).get('status') in ('failed','running'):complete=False
                 items.append({'id':path.name,'kind':'installation' if path.is_dir() else 'inventory',
                     'bytes':sum(x.stat().st_size for x in files),'complete':complete,
-                    'createdAt':datetime.datetime.fromtimestamp(path.stat().st_mtime,datetime.timezone.utc).isoformat()})
+                    'createdAt':datetime.datetime.fromtimestamp(path.stat().st_mtime,datetime.timezone.utc).isoformat(),
+                    'files':[{'name':x.name,'bytes':x.stat().st_size} for x in files] if path.is_dir() else [],
+                    'metadata':self.metadata(path)})
             except (rs.DeploymentError,OSError): continue
         items.sort(key=lambda x:x['createdAt'],reverse=True)
         return {'available':True,'directory':str(self.root),'total':len(items),'bytes':sum(x['bytes'] for x in items),'items':items[:200]}
+
+    def metadata(self, path):
+        try:
+            if path.is_dir():
+                data=json.loads((path/'manifest.json').read_text())
+                if not isinstance(data,dict):return {}
+                return {key:data[key] for key in ('source','status','startedAt','completedAt') if key in data}
+            data=json.loads(path.read_text())
+            if not isinstance(data,dict) or not isinstance(data.get('entries'),list):return {}
+            metadata=data.get('backupMetadata',{})
+            return {**{key:metadata[key] for key in ('source','status','startedAt','completedAt') if key in metadata},'servers':sum(x.get('kind')=='server' for x in data['entries']),'services':sum(x.get('kind')=='service' for x in data['entries']),'workspace':bool(data.get('workspace')),'connectionLinks':len(data.get('connections',[]))}
+        except (OSError,ValueError,KeyError,TypeError):return {}
 
     def save_inventory(self, data):
         if not isinstance(data,dict) or data.get('version') not in (1,2) or not isinstance(data.get('entries'),list):
@@ -131,6 +146,8 @@ class Manager:
         self.runs_file = self.directory/'backup-runs.json'
         self.schedule = json.loads(self.schedule_file.read_text()) if self.schedule_file.exists() else dict(enabled=False,frequency='daily',kind='installation',time='02:00',weekday=6,timeZone='Europe/London',nextRunAt=None)
         self.backup_runs = json.loads(self.runs_file.read_text()) if self.runs_file.exists() else []
+        self.activity_file = self.directory/'activity.json'
+        self.activity = json.loads(self.activity_file.read_text()) if self.activity_file.exists() else []
         self.lock = threading.Lock()
         self.backup_cache = None
         self.runtime_cache = None
@@ -142,7 +159,7 @@ class Manager:
         if self.status_file.exists():
             self.job = json.loads(self.status_file.read_text())
             if self.job.get('status') in ('queued','running'):
-                self.job.update(status='failed',message='Manager restarted during an operation. Run racksmith doctor before retrying.')
+                self.job.update(status='failed',completedAt=datetime.datetime.now(datetime.timezone.utc).isoformat(),message='Manager restarted during an operation. Run racksmith doctor before retrying.')
                 self.save()
                 if self.job.get('action')=='backup':
                     try:self.record_backup()
@@ -150,9 +167,13 @@ class Manager:
 
     def save(self):
         rs.atomic_write(self.status_file,json.dumps(self.job).encode())
+        if self.job and self.job.get('status') in ('completed','failed'):
+            event={key:self.job.get(key) for key in ('id','action','status','startedAt','completedAt','message','source','backupKind','backupIds','targetVersion','failedStage')}
+            self.activity=([event]+[x for x in self.activity if x['id']!=event['id']])[:1000]
+            rs.atomic_write(self.activity_file,json.dumps(self.activity).encode())
 
     def status(self):
-        return {'available':True,'protocol':6,'capabilities':['runtime','restart','backups','backup-schedules','docker-agent'],'job':self.job}
+        return {'available':True,'protocol':6,'capabilities':['runtime','restart','backups','backup-schedules','docker-agent','activity-history','backup-details'],'job':self.job}
 
     def schedule_status(self):
         return {'available':True,'schedule':dict(self.schedule),'runs':list(self.backup_runs)}
@@ -298,7 +319,7 @@ class Manager:
                         result=BackupLibrary(self.root).save_inventory(inventory)
                         self.job.setdefault('backupIds',[]).append(result['id'])
                     if kind in ('installation','both'):
-                        self.job['backupId']=deployment.backup().name
+                        self.job['backupId']=deployment.backup(source=self.job.get('source','manual')).name
                         self.job.setdefault('backupIds',[]).append(self.job['backupId'])
                     self.backup_cache=None
                 elif data['action']=='restart':
@@ -320,7 +341,7 @@ class Manager:
                 self.job.update(status='completed',stage='complete',completedAt=datetime.datetime.now(datetime.timezone.utc).isoformat(),message='Docker Agent Operation Completed. Refresh monitoring to inspect the current state.' if data['action']=='docker-agent' else 'Password saved. Sign in with your new password.' if data['action']=='password' else 'RackSmith restarted and health checks passed.' if data['action']=='restart' else 'Backup completed successfully. View the saved contents in Backup Library.' if data['action']=='backup' else 'Update installed and health checks passed.')
         except Exception:
             # No raw Docker output, exceptions, request body or passwords in logs/status.
-            self.job.update(status='failed',message='Operation failed. Run racksmith doctor. The CLI retains recovery configuration and update backups; check the host before retrying.')
+            self.job.update(status='failed',completedAt=datetime.datetime.now(datetime.timezone.utc).isoformat(),message='Operation failed. Run racksmith doctor. The CLI retains recovery configuration and update backups; check the host before retrying.')
         finally:
             data.clear()
             self.save()
@@ -361,6 +382,8 @@ class Handler(http.server.BaseHTTPRequestHandler):
             try:self.reply(200,{'container':manager.runtime()})
             except Exception:self.reply(503,{'error':'Could not read RackSmith container information.'})
             return
+        if self.command=='GET' and self.path=='/activity':
+            self.reply(200,{'events':manager.activity});return
         if self.path=='/backup-schedule':
             try:
                 if self.command=='GET':self.reply(200,manager.schedule_status());return
@@ -378,7 +401,10 @@ class Handler(http.server.BaseHTTPRequestHandler):
                     if self.command=='GET' and parsed.path=='/backups':
                         if not manager.backup_cache or time.monotonic()-manager.backup_cache[0]>=10:
                             manager.backup_cache=(time.monotonic(),library.listing())
-                        self.reply(200,manager.backup_cache[1]);return
+                        listing=dict(manager.backup_cache[1])
+                        listing['items']=[dict(item,run=next((run for run in manager.backup_runs if item['id'] in (run.get('backupIds') or [])),None)) for item in listing['items']]
+                        listing['runs']=manager.backup_runs
+                        self.reply(200,listing);return
                     if self.command=='GET' and parsed.path=='/backups/download':
                         identifier=urllib.parse.parse_qs(parsed.query).get('id',[''])[0]
                         path=library.path(identifier)

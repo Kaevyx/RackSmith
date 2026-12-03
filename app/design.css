@@ -227,3 +227,5 @@ dialog.backup-library-dialog{position:fixed;inset:0;height:fit-content;margin:au
 .local-agent-controls{margin-bottom:20px}.local-agent-controls .docker-summary strong{font-size:16px}
 
 .setup-guide-dialog .close{padding:6px;border:0;border-radius:8px}.catalog .setup-guide-dialog button.primary{padding:10px 15px;background:var(--accent);color:#092925;text-align:center}
+
+.activity-panel h2{display:flex;align-items:center;gap:9px}.activity-panel .monitor-table-wrap{overflow-x:auto;margin:20px 0}.activity-panel .monitor-table{width:100%}.backup-run-history{margin-top:24px;border-top:1px solid var(--line);padding-top:24px}.backup-run-history>div{display:flex;align-items:center;justify-content:space-between;gap:16px;padding:14px 0;border-bottom:1px solid var(--line)}.backup-run-history small{display:block;margin-top:7px;font-size:11px;color:var(--muted)}

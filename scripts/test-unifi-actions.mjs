@@ -2,7 +2,7 @@ import fs from 'node:fs';
 import assert from 'node:assert/strict';
 import ts from 'typescript';
 const encode=s=>'data:text/javascript;base64,'+Buffer.from(s).toString('base64');
-const compile=p=>ts.transpileModule(fs.readFileSync(new URL('../'+p,import.meta.url),'utf8'),{compilerOptions:{module:ts.ModuleKind.ESNext,target:ts.ScriptTarget.ES2022}}).outputText;
+const compile=p=>ts.transpileModule(fs.readFileSync(new URL('../'+p,import.meta.url),'utf8'),{compilerOptions:{module:ts.ModuleKind.ESNext,target:ts.ScriptTarget.ES2022}}).outputText.replace(/import .*?from ['\"]@\/lib\/audit-action['\"];?/, 'const auditAction=(_category,_action,handler)=>handler;');
 const origin=encode(compile('lib/request-origin.ts'));
 const stub=encode('export async function unifiRequest(path,method,body){return globalThis.mockUnifi(path,method,body)}');
 const route=await import(encode(compile('app/api/unifi/action/route.ts').replaceAll("'@/lib/unifi'",JSON.stringify(stub)).replaceAll("'@/lib/request-origin'",JSON.stringify(origin)).replaceAll("'zod'",JSON.stringify(import.meta.resolve('zod')))));

@@ -375,7 +375,7 @@ WantedBy=multi-user.target
         self.healthy()
         print('In-app password changes and stable updates enabled through the local host manager. Docker socket is not mounted in the app.')
 
-    def backup(self):
+    def backup(self, source='manual'):
         self.require()
         backup_root = self.root / 'backups'
         if backup_root.is_symlink(): raise DeploymentError('Backup directory must not be a symbolic link.')
@@ -384,6 +384,8 @@ WantedBy=multi-user.target
         self.report('backup','Preparing installation backup.')
         target = backup_root / (datetime.datetime.now(datetime.timezone.utc).strftime('%Y%m%dT%H%M%S') + '-' + secrets.token_hex(3))
         target.mkdir(parents=True, mode=0o700)
+        metadata={'format':1,'image':self.values['APP_IMAGE'],'source':source,'status':'running','startedAt':datetime.datetime.now(datetime.timezone.utc).isoformat()}
+        atomic_write(target/'manifest.json',json.dumps(metadata).encode())
         running = bool(self.dc('ps', '--status', 'running', '-q', 'app').stdout.strip())
         self.dc('stop', 'app')
         try:
@@ -399,14 +401,19 @@ WantedBy=multi-user.target
             atomic_write(target / 'app-data.tar.gz', data)
             atomic_write(target / '.env.docker', self.env.read_bytes())
             atomic_write(target / 'compose.docker.yaml', self.compose.read_bytes())
-            atomic_write(target / 'manifest.json', json.dumps({'format': 1, 'image': self.values['APP_IMAGE']}).encode())
+            atomic_write(target / 'manifest.json', json.dumps(metadata).encode())
         except BaseException:
+            atomic_write(target/'manifest.json',json.dumps(dict(metadata,status='failed',completedAt=datetime.datetime.now(datetime.timezone.utc).isoformat())).encode())
             print('Backup did not complete; do not use this incomplete backup directory.', file=sys.stderr)
             raise
         finally:
             if running:
                 self.report('backup','Restarting RackSmith and checking health.')
-                self.healthy()
+                try:self.healthy()
+                except BaseException:
+                    atomic_write(target/'manifest.json',json.dumps(dict(metadata,status='failed',completedAt=datetime.datetime.now(datetime.timezone.utc).isoformat())).encode())
+                    raise
+        atomic_write(target/'manifest.json',json.dumps(dict(metadata,status='completed',completedAt=datetime.datetime.now(datetime.timezone.utc).isoformat())).encode())
         print('Private backup saved: ' + str(target))
         return target
 
@@ -415,7 +422,7 @@ WantedBy=multi-user.target
         if not confirmed:
             raise DeploymentError('Restore replaces the managed database and keys. Supply --confirm after reviewing the backup; a safety backup of the current installation is created first.')
         manifest = json.loads((source / 'manifest.json').read_text())
-        if not isinstance(manifest, dict) or manifest.get('format') != 1:
+        if not isinstance(manifest, dict) or manifest.get('format') != 1 or manifest.get('status') in ('failed','running'):
             raise DeploymentError('Unsupported backup format.')
         saved = read_config(source / '.env.docker')
         keys = json.loads((source / 'keys.json').read_text())
@@ -514,7 +521,7 @@ WantedBy=multi-user.target
     def update(self, image, local_image=False,agent_setup=True):
         updated = validate(dict(self.values, APP_IMAGE=image))
         self.report('backup','Backing up the database, encryption keys and app data.')
-        self.backup()
+        self.backup(source='update')
         previous = self.env.read_bytes()
         try:
             atomic_write(self.env, config_bytes(updated))

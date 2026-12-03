@@ -73,6 +73,12 @@ with tempfile.TemporaryDirectory(prefix='racksmith-backup-check-') as parent:
         status,listing=request('/api/backups');assert status==200 and listing['total']==2
         full=next(x for x in listing['items'] if x['kind']=='installation')
         assert full['complete'] and full['bytes']>0
+        assert full['run']['source']=='manual' and full['metadata']['status']=='completed'
+        assert len(full['files'])==6
+        assert request('/api/activity',authenticated=False)[0]==401
+        activity=request('/api/activity')[1]
+        assert any(event['action']=='Backup Run' and event['status']=='success' for event in activity['events'])
+        assert password not in json.dumps(activity)
         assert password not in json.dumps(listing) and values['POSTGRES_PASSWORD'] not in json.dumps(listing)
         with browser.open(base+'/api/backups?id='+full['id'],timeout=30) as response:
             archive_bytes=response.read()

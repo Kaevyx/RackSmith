@@ -156,3 +156,14 @@ Overview has a movable HTTPS Certificates widget; Monitoring shows the full sear
 The health worker stores certificate warnings at 30, 14 and 7 days remaining and at expiry. It emits only the most urgent milestone reached at the time of a check, once per endpoint URL, expiry date and milestone. There is no replay of less-urgent milestones when an endpoint is first discovered near expiry. Maintenance suppresses certificate alerts while still updating certificate state; the next check after maintenance can emit the current milestone. Renewal to a new expiry date creates a fresh milestone cycle. No certificate is renewed or changed by this feature.
 
 Warnings join confirmed incident/recovery notifications in the local bell, using amber styling. Slide-in banners appear only while the app is open. Detection requires checks to run (automatic worker or manual checks); turning off the local server or using manual-only entries means no continuous certificate checking. `node --env-file=.env scripts/test-certificates.mjs` tests warning milestones, deduplication, maintenance, renewal and last-verified data in an isolated schema.
+
+
+## Activity Log and Backup Details
+
+Settings → Activity Log records inventory and workspace edits, integration configuration, imports/exports, manual checks, alert policy changes, host operations and monitoring status transitions. Requests accepted by asynchronous workers are labelled Accepted; host completion/failure is recorded separately. App events are kept in PostgreSQL for 90 days. Host history is retained in the private management directory (up to 1,000 operations); backup run reports retain the most recent 100 runs. The log is operational history, not a tamper-proof compliance ledger. Log writes must not prevent an otherwise valid action when storage is unavailable; a generic server-side warning reports this condition.
+
+Credentials, request/response bodies, SQL text and backup file contents are never logged. Private activity requires an administrator session (or loopback development access). Older actions cannot be reconstructed; backups without recorded trigger/result data show Not Recorded rather than an assumed result.
+
+Backup Library provides Details beside Download, with manual/scheduled/update safety triggers, execution timestamps, success/failure, file names and sizes, and inventory counts. Failed runs remain visible without a saved file. Full backup manifests record source and execution status; incomplete/failed manifests are rejected by restore. Older complete manifests remain compatible.
+
+Host completion history and new backup metadata require the matching updated Linux host manager; updating only the application image cannot update the host Python service. Use the approved release installer on the same directory/project once these changes are released. No live deployment or release is performed by the local feature tests.

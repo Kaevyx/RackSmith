@@ -1,7 +1,8 @@
+import {auditAction} from '@/lib/audit-action';
 import {z} from 'zod';
 import {db} from '@/lib/db';
 import {sameOrigin} from '@/lib/request-origin';
-export async function PATCH(r:Request){
+async function handlePATCH(r:Request){
  if(!sameOrigin(r))return Response.json({error:'Origin rejected'},{status:403});
  const p=z.object({id:z.uuid(),failureThreshold:z.number().int().min(1).max(10),maintenanceMinutes:z.union([z.literal(0),z.literal(15),z.literal(60),z.literal(240),z.literal(1440)]).optional()}).safeParse(await r.json().catch(()=>null));
  if(!p.success)return Response.json({error:'Choose a failure threshold and a supported maintenance duration.'},{status:400});
@@ -14,3 +15,5 @@ export async function PATCH(r:Request){
  await client.query('COMMIT');return Response.json({ok:true});
  }catch{await client?.query('ROLLBACK').catch(()=>{});return Response.json({error:'Could not save alert policy.'},{status:503})}finally{client?.release()}
 }
+
+export const PATCH=auditAction('Alert Policy','Update Alert Policy',handlePATCH);

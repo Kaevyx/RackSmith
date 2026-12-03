@@ -1,3 +1,4 @@
+import {auditAction} from '@/lib/audit-action';
 import {z} from 'zod';
 import {isIP} from 'node:net';
 import {db} from '@/lib/db';
@@ -6,7 +7,7 @@ import {hasLinkedConnection} from '@/lib/linked-connection';
 import {encryptSecret} from '@/lib/integration-config';
 import {technitiumConfig} from '@/lib/technitium';
 export async function GET(){try{const c=await technitiumConfig();return Response.json({url:c?.url||'',server:c?.server||'',hasSecret:!!c?.key},{headers:{'Cache-Control':'no-store'}})}catch{return Response.json({error:'Could not load DNS connection.'},{status:503})}}
-export async function PATCH(r:Request){
+async function handlePATCH(r:Request){
  if(!sameOrigin(r))return Response.json({error:'Origin rejected'},{status:403});
  try{
  if(!await hasLinkedConnection('technitium'))return Response.json({error:'Add and link a Technitium server first.'},{status:409});
@@ -17,3 +18,5 @@ export async function PATCH(r:Request){
  return Response.json({ok:true});
  }catch{return Response.json({error:'Could not save DNS connection.'},{status:503})}
 }
+
+export const PATCH=auditAction('Technitium Connection','Update Technitium Connection',handlePATCH);

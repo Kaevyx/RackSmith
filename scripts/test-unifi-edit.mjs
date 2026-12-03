@@ -2,7 +2,7 @@ import fs from 'node:fs';
 import assert from 'node:assert/strict';
 import ts from 'typescript';
 const encode=s=>'data:text/javascript;base64,'+Buffer.from(s).toString('base64');
-const compile=p=>ts.transpileModule(fs.readFileSync(new URL('../'+p,import.meta.url),'utf8'),{compilerOptions:{module:ts.ModuleKind.ESNext,target:ts.ScriptTarget.ES2022}}).outputText;
+const compile=p=>ts.transpileModule(fs.readFileSync(new URL('../'+p,import.meta.url),'utf8'),{compilerOptions:{module:ts.ModuleKind.ESNext,target:ts.ScriptTarget.ES2022}}).outputText.replace(/import .*?from ['\"]@\/lib\/audit-action['\"];?/, 'const auditAction=(_category,_action,handler)=>handler;');
 const editModule=encode(compile('lib/unifi-edit.ts'));
 const {buildUnifiEdit}=await import(editModule);
 const current={id:'id',type:'STANDARD',name:'WiFi',enabled:true,hideName:false,metadata:{origin:'USER_DEFINED'},securityConfiguration:{type:'WPA2_PERSONAL',passphrase:'test-password'},network:{type:'NATIVE'},broadcastingFrequenciesGHz:['5'],clientIsolationEnabled:true};

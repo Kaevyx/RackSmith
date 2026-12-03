@@ -4,7 +4,7 @@ import {createRequire} from 'node:module';
 import {pathToFileURL} from 'node:url';
 import ts from 'typescript';
 const require=createRequire(import.meta.url);
-const compiled=ts.transpileModule(await readFile(new URL('../app/api/docker/agent/route.ts',import.meta.url),'utf8'),{compilerOptions:{module:ts.ModuleKind.ESNext,target:ts.ScriptTarget.ES2022}}).outputText
+const compiled=ts.transpileModule(await readFile(new URL('../app/api/docker/agent/route.ts',import.meta.url),'utf8'),{compilerOptions:{module:ts.ModuleKind.ESNext,target:ts.ScriptTarget.ES2022}}).outputText.replace(/import .*?from ['\"]@\/lib\/audit-action['\"];?/, 'const auditAction=(_category,_action,handler)=>handler;')
  .replace(/from ['"]zod['"]/,`from ${JSON.stringify(pathToFileURL(require.resolve('zod')).href)}`)
  .replace(/import .*?from ['"]@\/lib\/host-manager['"];?/,'const authenticatedAdmin=async()=>globalThis.__agentAccess.admin;const managerRequest=async(path,body)=>{globalThis.__agentAccess.calls.push({path,body});return {available:true,job:{id:"fixture",status:"queued"}}};')
  .replace(/import .*?from ['"]@\/lib\/auth['"];?/,'const passwordMatches=value=>value==="fixture-password";')
