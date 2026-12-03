@@ -36,6 +36,7 @@ jobs:
           python3 -m unittest discover -s scripts -p test_deployment.py
           python3 -m unittest discover -s scripts -p test_manager.py
           python3 -m unittest discover -s scripts -p test_image_progress.py
+          python3 -m unittest discover -s scripts -p 'test_docker_agent*.py'
           bash -n install.sh
           shellcheck install.sh
           bash -n uninstall.sh

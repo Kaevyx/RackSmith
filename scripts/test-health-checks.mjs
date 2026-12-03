@@ -23,5 +23,7 @@ try{
  assert.equal((await runHealthChecks(lockedPool,{automatic:true})).skipped,true);assert.ok(released);
  const queries=[];const fakePool={connect:async()=>({query:async sql=>{queries.push(sql);return {rows:[{acquired:true}]}},release:()=>{}}),query:async sql=>{queries.push(sql);return {rows:[]}}};
  await runHealthChecks(fakePool,{automatic:true});assert.ok(queries.some(sql=>sql.includes('"checkMode"=\'automatic\'')&&sql.includes('NOW()')));assert.ok(queries.some(sql=>sql.includes('pg_advisory_unlock')));
- console.log('Health checks passed: HTTP success/errors, DNS failure, port refusal, TLS failure and expiry, native SQL target, due-only scheduling and cross-process lock.');
+ const dockerProbe={host:'172.24.42.1',port:9443,probe:async()=>'29.1.3'};const docker=await probeEndpoint({type:'Docker',url:'https://unresolvable.invalid'},{service:dockerProbe});assert.equal(docker.status,'online');assert.equal(docker.httpStatus,null);assert.equal(docker.diagnostics.target.protocol,'Docker HTTPS API');assert.equal(docker.diagnostics.tls.status,'pass');
+ const dockerFailure=await probeEndpoint({type:'Docker',url:'https://unresolvable.invalid'},{service:{...dockerProbe,probe:async()=>{throw Error('do-not-expose')}}});assert.equal(dockerFailure.status,'offline');assert.ok(!JSON.stringify(dockerFailure).includes('do-not-expose'));
+ console.log('Health checks passed: HTTP success/errors, DNS failure, port refusal, TLS failure and expiry, native SQL and Docker targets, due-only scheduling and cross-process lock.');
 }finally{await new Promise(resolve=>server.close(resolve))}

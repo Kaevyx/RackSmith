@@ -17,6 +17,15 @@ from test_deployment import settings
 
 
 class ManagerTests(unittest.TestCase):
+    def test_agent_actions_need_password_and_fixed_operation(self):
+        with tempfile.TemporaryDirectory() as folder:
+            host=self.create(folder)
+            for operation in ['shell','maintain','remove; id','install --port 2375']:
+                with self.assertRaises(rs.DeploymentError):host.submit({'action':'docker-agent','operation':operation,'currentPassword':'b'*32})
+            with self.assertRaises(rs.DeploymentError):host.submit({'action':'docker-agent','operation':'install','currentPassword':'wrong'})
+            with patch.object(threading.Thread,'start'):
+                result=host.submit({'action':'docker-agent','operation':'test','currentPassword':'b'*32})
+            self.assertEqual(result['action'],'docker-agent');self.assertNotIn('b'*32,host.status_file.read_text())
     def create(self,folder):
         rs.atomic_write(Path(folder)/'.env.docker',rs.config_bytes(settings()))
         with patch.object(os,'chown'):
@@ -117,7 +126,7 @@ class ManagerTests(unittest.TestCase):
             host.report('download','Downloading image layers.',downloadedBytes=20,totalBytes=100,downloadPercent=20)
             saved=json.loads(host.status_file.read_text())
             self.assertEqual(saved['stage'],'download');self.assertEqual(saved['downloadPercent'],20)
-            self.assertEqual(host.status()['protocol'],5)
+            self.assertEqual(host.status()['protocol'],6)
             self.assertIn('restart',host.status()['capabilities'])
 
 

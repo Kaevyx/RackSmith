@@ -1,5 +1,7 @@
 ## Quick Installation
 
+This feature branch targets the **unreleased 1.2.0 candidate**. Do not pull its version tag until a release is approved/published. Build a reviewed feature commit and use its explicit image with `--local-image` for candidate testing. See [automatic Docker agent installation, upgrades and recovery](DOCKER-INTEGRATION.md). The normal guided installer provisions local Docker monitoring automatically; every inventory platform also has an in-app Setup Guide.
+
 With Docker installed:
 
 ```sh
@@ -11,7 +13,7 @@ curl -fsSL https://raw.githubusercontent.com/Kaevyx/RackSmith/main/install.sh | 
 Full removal, including all RackSmith data and backups, without an archive:
 
 ```sh
-cd ~ && sudo racksmith uninstall --all
+cd ~ && sudo racksmith uninstall --all --remove-docker-agent
 ```
 
 Advanced installation:
@@ -29,7 +31,7 @@ sudo racksmith uninstall --confirm
 Full removal if the management command is missing or outdated:
 
 ```sh
-cd ~ && curl -fsSL https://raw.githubusercontent.com/Kaevyx/RackSmith/main/uninstall.sh | sudo bash -s -- --all
+cd ~ && curl -fsSL https://raw.githubusercontent.com/Kaevyx/RackSmith/main/uninstall.sh | sudo bash -s -- --all --remove-docker-agent
 ```
 
 `--all` confirms permanent deletion and does not create an archive. The original `uninstall --purge --confirm` also remains supported. See `sudo racksmith --help` for every management option. Both install modes show the URL and temporary password after a fresh interactive installation.
@@ -77,11 +79,11 @@ In advanced mode, choose **local**, **lan** or **proxy** when prompted:
 
 **Every installation uses its own IP address or hostname. No personal LAN address is built in.** `PUBLIC_URL` is the exact browser origin including protocol and non-default port. `BIND_ADDRESS` controls the host listener, and is a different setting: `0.0.0.0` is never a browser URL.
 
-The installer generates strong credentials, writes `/opt/racksmith/.env.docker` with mode `600`, validates it, checks the host port, pulls the pinned image and waits for database/app readiness. PostgreSQL has **no published host port**. All application integrations start empty.
+The installer generates strong credentials, writes `/opt/racksmith/.env.docker` with mode `600`, validates it, checks the host port, selects the image and waits for database/app readiness. PostgreSQL has **no published host port**. Bundled PostgreSQL monitoring and, on supported guided Linux installs, local Docker monitoring are registered automatically. Other integrations require their own setup.
 
-The default application image is the published stable `1.1.1` release. Use `--image ghcr.io/kaevyx/racksmith:VERSION` for another published release, or `--image ghcr.io/kaevyx/racksmith@sha256:DIGEST` for an immutable image. See [image selection](DOCKER.md#image-selection-and-updates).
+The branch default targets candidate `1.2.0`, which has not been published. Explicitly select a reviewed local candidate using `--image ghcr.io/kaevyx/racksmith:sha-COMMIT --local-image`, or select an actually published version/digest. See [image selection](DOCKER.md#image-selection-and-updates).
 
-Rerunning installation preserves the original URL, image, credentials and volumes. A failed startup retains configuration so it can be resumed. If containers/volumes already exist without their original environment file, installation refuses to invent replacement passwords. Restore the original file first.
+Rerunning installation preserves the original URL, credentials and volumes, and keeps the image unless `--image` explicitly selects another one. A failed startup retains configuration so it can be resumed. If containers/volumes already exist without their original environment file, installation refuses to invent replacement passwords. Restore the original file first.
 
 ## 3. Sign in
 
@@ -159,7 +161,7 @@ For existing Docker installations, run the updated installer once with the origi
 cd ~
 curl -fsSL https://raw.githubusercontent.com/Kaevyx/RackSmith/main/install.sh -o racksmith-install.sh &&
 sudo bash racksmith-install.sh --advanced
-sudo racksmith update --image ghcr.io/kaevyx/racksmith:1.1.1
+sudo racksmith update --image ghcr.io/kaevyx/racksmith:1.2.0
 ```
 
 Future stable updates can then be installed from Settings → Updates. For custom directories/projects use the same installer flags as before. `sudo racksmith enable-management` can re-enable the socket/service after restoring an installation. The manager remembers the most recent job and reports an interrupted job as failed on restart; run `racksmith doctor` before retrying.
@@ -234,12 +236,12 @@ On a fresh interactive Docker installation, the installer prints the browser URL
 
 ## Full Uninstall Without an Archive
 
-`cd ~ && sudo racksmith uninstall --all` permanently removes this RackSmith Compose project, its database/app-data volumes, configuration and backups. It creates no backup or archive. The installed manager and CLI are removed when their installation metadata matches this project. Volume ownership is checked before removal. Ordinary `uninstall --confirm` still retains data.
+`cd ~ && sudo racksmith uninstall --all --remove-docker-agent` permanently removes this RackSmith Compose project, its database/app-data volumes, configuration and backups. It creates no backup or archive. The installed manager and CLI are removed when their installation metadata matches this project. Volume ownership is checked before removal. Ordinary `uninstall --confirm` still retains data.
 
 For older CLI installations, use the current standalone uninstaller:
 
 ```bash
-curl -fsSL https://raw.githubusercontent.com/Kaevyx/RackSmith/main/uninstall.sh -o /tmp/racksmith-uninstall.sh && sudo bash /tmp/racksmith-uninstall.sh --purge --confirm
+curl -fsSL https://raw.githubusercontent.com/Kaevyx/RackSmith/main/uninstall.sh -o /tmp/racksmith-uninstall.sh && sudo bash /tmp/racksmith-uninstall.sh --purge --confirm --remove-docker-agent
 ```
 
 Reinstall separately using the normal installer command.

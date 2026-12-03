@@ -9,7 +9,7 @@ bundle=$(mktemp -d)
 trap 'rm -rf -- "$bundle"' EXIT
 curl -fsSL --retry 3 https://api.github.com/repos/Kaevyx/RackSmith/commits/main -o "$bundle/commit.json"
 revision=$(python3 -c 'import json,sys,re; s=json.load(open(sys.argv[1]))["sha"]; assert re.fullmatch("[a-f0-9]{40}",s); print(s)' "$bundle/commit.json")
-for file in racksmith.py image_progress.py; do
+for file in racksmith.py image_progress.py docker_agent_install.py docker-agent.py; do
   curl -fsSL --retry 3 "https://raw.githubusercontent.com/Kaevyx/RackSmith/$revision/scripts/$file" -o "$bundle/$file"
 done
 if [[ -f /usr/local/lib/racksmith/installation.json ]]; then cp /usr/local/lib/racksmith/installation.json "$bundle/installation.json"; fi

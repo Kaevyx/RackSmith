@@ -19,7 +19,7 @@ ENV NODE_ENV=production NEXT_TELEMETRY_DISABLED=1 PORT=3000 HOSTNAME=0.0.0.0 DAT
 RUN groupadd --gid 1001 homelab && useradd --uid 1001 --gid homelab --create-home homelab && mkdir /data && chown homelab:homelab /data
 COPY --from=build --chown=homelab:homelab /app/.next/standalone ./
 COPY --from=build --chown=homelab:homelab /app/.next/static ./.next/static
-COPY --chown=homelab:homelab scripts/container-entrypoint.mjs scripts/health-worker.mjs scripts/database-collector.mjs ./scripts/
+COPY --chown=homelab:homelab scripts/container-entrypoint.mjs scripts/health-worker.mjs scripts/database-collector.mjs scripts/local-docker-registration.mjs ./scripts/
 COPY --chown=homelab:homelab lib/*.mjs ./lib/
 COPY --chown=homelab:homelab LICENSE ./LICENSE
 COPY --from=build --chown=homelab:homelab /app/THIRD_PARTY_NOTICES.txt ./THIRD_PARTY_NOTICES.txt

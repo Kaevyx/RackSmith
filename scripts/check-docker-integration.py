@@ -36,13 +36,15 @@ with tempfile.TemporaryDirectory(prefix=name) as directory:
         run('run', '-d', '--name', agent, '--network', network, '--network-alias', 'agent', '-v', str(path)+':/fixture:ro', '-v', str(root/'scripts'/'docker-agent.py')+':/agent.py:ro', '-v', '/var/run/docker.sock:/var/run/docker.sock:ro', 'python:3.12-slim', 'python', '/agent.py', '--bind', '0.0.0.0', '--certificate', '/fixture/cert.pem', '--private-key', '/fixture/key.pem', '--read-token-file', '/fixture/read-token', '--manage-token-file', '/fixture/manage-token')
         run('run', '-d', '--name', mutual, '--network', network, '--network-alias', 'mtls-agent', '-v', str(path)+':/fixture:ro', '-v', str(root/'scripts'/'docker-agent.py')+':/agent.py:ro', '-v', '/var/run/docker.sock:/var/run/docker.sock:ro', 'python:3.12-slim', 'python', '/agent.py', '--bind', '0.0.0.0', '--certificate', '/fixture/cert.pem', '--private-key', '/fixture/key.pem', '--read-token-file', '/fixture/read-token', '--client-ca', '/fixture/cert.pem')
         # No credentials in argv, logs, environment or committed fixtures.
-        (path/'config.json').write_text(json.dumps({'url':'https://agent:9443','type':'agent','token':read_token,'management':False,'timeout':15000,'target':target,'volume':volume,'network':network,'manageToken':manage_token}))
+        (path/'config.json').write_text(json.dumps({'url':'https://agent:9443','type':'agent','token':read_token,'management':False,'timeout':35000,'target':target,'volume':volume,'network':network,'manageToken':manage_token}))
         script = r"""
 import fs from 'node:fs';
 import assert from 'node:assert/strict';
-import {dockerHttp} from '/checks/lib/docker-http.mjs';
+import {dockerHttp as requestDocker} from '/checks/lib/docker-http.mjs';
+const dockerHttp=async(...args)=>{try{return await requestDocker(...args)}catch(error){console.error('Fixture request: '+args[1]+' '+(args[0].url.includes('mtls-agent')?'mutual TLS':'token TLS')+' '+error.code);throw error}};
 import {dockerSnapshot} from '/checks/lib/docker-client.mjs';
 const c=JSON.parse(fs.readFileSync('/fixture/config.json'));c.ca=fs.readFileSync('/fixture/cert.pem','utf8');
+for(let attempt=0;;attempt++){try{await dockerHttp({...c,timeout:3000},'/version');break}catch(error){if(attempt>=29)throw error;await new Promise(resolve=>setTimeout(resolve,500))}}
 await assert.rejects(dockerHttp({...c,ca:undefined},'/version'),/TLS verification/);
 await assert.rejects(dockerHttp({...c,token:'0'.repeat(64)},'/version'),/HTTP 401/);
 await assert.rejects(dockerHttp({...c,url:'https://mtls-agent:9443'},'/version'));
@@ -87,7 +89,7 @@ console.log('Real Docker HTTPS agent checks passed: TLS, token rejection, resour
                 assert request('/api/entries','POST',entry_data)[0]==201
                 entries=request('/api/entries')[1]['entries']
                 entry=next(x for x in entries if x['name']=='Fixture Docker')
-                config={'name':'Fixture Docker','entryId':entry['id'],'url':'https://agent:9443','type':'agent','token':read_token,'ca':(path/'cert.pem').read_text(),'timeout':15000,'interval':30,'management':False,'action':'test'}
+                config={'name':'Fixture Docker','entryId':entry['id'],'url':'https://agent:9443','type':'agent','token':read_token,'ca':(path/'cert.pem').read_text(),'timeout':30000,'interval':30,'management':False,'action':'test'}
                 assert request('/api/docker','POST',config,origin='http://foreign.invalid')[0]==403
                 status,data=request('/api/docker','POST',config)
                 assert status==200,(status,data)
@@ -106,7 +108,8 @@ console.log('Real Docker HTTPS agent checks passed: TLS, token rejection, resour
                 config['token']=manage_token
                 assert request('/api/docker','POST',config)[0]==200
                 assert request('/api/docker','POST',{**action,'confirmed':False})[0]==400
-                assert request('/api/docker','POST',action)[0]==200
+                action_status,action_result=request('/api/docker','POST',action)
+                assert action_status==200,(action_status,action_result)
                 events=request('/api/docker/audit?entryId='+entry['id'])[1]['events']
                 assert events[0]['status']=='completed'
                 # Full monitoring tables + widget use the exact same persisted snapshot.

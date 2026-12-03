@@ -105,6 +105,10 @@ try:
         if args==('pull','app'):return None
         return old_dc(self,*args,**kwargs)
     rs.Deployment.dc=dc
+    # This fixture's manager is a CLI container, not a systemd host. Agent
+    # provisioning is exercised by check-agent-installation.py independently.
+    original_update=rs.Deployment.update
+    rs.Deployment.update=lambda self,image:original_update(self,image,agent_setup=False)
     rs.run(['docker','tag','ghcr.io/kaevyx/racksmith:sha-account-fixture','ghcr.io/kaevyx/racksmith:'+future_version])
     accepted=api('/api/system/management',{'action':'update','currentPassword':new,'version':future_version},cookie)
     assert accepted['status']==202
@@ -112,7 +116,7 @@ try:
     assert rs.read_config(deployment.env)['APP_IMAGE']=='ghcr.io/kaevyx/racksmith:'+future_version
     assert list((root/'backups').glob('*/manifest.json'))
     result=api('/api/system/management',cookie=cookie)['body']; assert result['job']['status']=='completed'
-    assert result['protocol']==2 and result['job']['stage']=='complete'
+    assert result['protocol']==6 and result['job']['stage']=='complete'
     assert result['job']['targetVersion']==future_version
     assert all(stage in reported for stage in ['checking','backup','download','install','health'])
     logout=api('/api/auth/logout',{},cookie)

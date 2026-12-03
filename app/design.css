@@ -209,3 +209,15 @@ dialog.backup-library-dialog{position:fixed;inset:0;height:fit-content;margin:au
 
 .docker-dialog::backdrop{background:#030810b3;backdrop-filter:blur(6px)}
 .docker-dialog code{display:block;overflow-wrap:anywhere;white-space:normal}
+.setup-guide-dialog{position:fixed;inset:0;transform:none;margin:auto;width:min(780px,calc(100vw - 28px));max-height:88dvh;overflow-y:auto}
+.setup-guide-dialog::backdrop{background:#030810b3;backdrop-filter:blur(6px)}
+.setup-guide-dialog li{color:var(--muted);font-size:13px;line-height:1.8;margin:9px 0}
+.setup-guide-dialog h3{margin-top:24px}.setup-guide-dialog ul,.setup-guide-dialog ol{padding-left:22px}
+.setup-guide-dialog .integration-actions{margin:18px 0}.setup-guide-dialog input{width:100%;margin:8px 0 20px}
+.setup-guide-permissions{padding:16px;border:1px solid var(--line);background:var(--raised);border-radius:10px}
+.setup-guide-permissions h3{margin:0 0 8px}
+.inventory-modal>.setup-guide-button{margin:0 0 18px}
+.catalog .setup-guide-button{padding:10px 12px;margin:12px 0;border-radius:8px;font-size:12px;display:flex;align-items:center;justify-content:center;gap:8px}
+.local-agent-controls{margin-bottom:20px}.local-agent-controls .docker-summary strong{font-size:16px}
+
+.setup-guide-dialog .close{padding:6px;border:0;border-radius:8px}.catalog .setup-guide-dialog button.primary{padding:10px 15px;background:var(--accent);color:#092925;text-align:center}

@@ -152,7 +152,7 @@ class Manager:
         rs.atomic_write(self.status_file,json.dumps(self.job).encode())
 
     def status(self):
-        return {'available':True,'protocol':5,'capabilities':['runtime','restart','backups','backup-schedules'],'job':self.job}
+        return {'available':True,'protocol':6,'capabilities':['runtime','restart','backups','backup-schedules','docker-agent'],'job':self.job}
 
     def schedule_status(self):
         return {'available':True,'schedule':dict(self.schedule),'runs':list(self.backup_runs)}
@@ -231,8 +231,11 @@ class Manager:
         self.save()
 
     def submit(self, data, scheduled=False):
-        if not isinstance(data,dict) or data.get('action') not in ('password','update','restart','backup'):
+        if not isinstance(data,dict) or data.get('action') not in ('password','update','restart','backup','docker-agent'):
             raise rs.DeploymentError('Unsupported management action.')
+        if data.get('action')=='docker-agent':
+            from docker_agent_install import OPERATIONS
+            if data.get('operation') not in OPERATIONS:raise rs.DeploymentError('Unsupported Docker agent operation.')
         if data.get('action')=='backup' and data.get('backupKind','installation') not in ('inventory','installation','both'): raise rs.DeploymentError('Invalid backup type.')
         with self.lock:
             if (self.thread and self.thread.is_alive()) or (self.job and self.job['status'] in ('queued','running')):
@@ -279,7 +282,11 @@ class Manager:
                     raise rs.DeploymentError('Password changed before this operation started. Sign in again.')
                 self.job.update(status='running',message='Saving password and restarting the app.' if data['action']=='password' else 'Restarting the RackSmith application container.' if data['action']=='restart' else 'Checking release, backing up data and installing update. The app will briefly restart.')
                 self.save()
-                if data['action']=='password':
+                if data['action']=='docker-agent':
+                    from docker_agent_install import AgentInstallation
+                    self.report('agent','Applying the confirmed local Docker agent operation.')
+                    AgentInstallation(deployment).execute(data['operation'])
+                elif data['action']=='password':
                     deployment.rotate(password=data['newPassword'])
                 elif data['action']=='backup':
                     self.report('backup','Creating a private installation backup. RackSmith will briefly reconnect.')
@@ -310,7 +317,7 @@ class Manager:
                     if not re.fullmatch(r'\d+\.\d+\.\d+',current) or tuple(map(int,version.split('.'))) <= tuple(map(int,current.split('.'))):
                         raise rs.DeploymentError('This installation is already at or ahead of the latest stable release.')
                     deployment.update('ghcr.io/kaevyx/racksmith:'+version)
-                self.job.update(status='completed',stage='complete',completedAt=datetime.datetime.now(datetime.timezone.utc).isoformat(),message='Password saved. Sign in with your new password.' if data['action']=='password' else 'RackSmith restarted and health checks passed.' if data['action']=='restart' else 'Backup completed successfully. View the saved contents in Backup Library.' if data['action']=='backup' else 'Update installed and health checks passed.')
+                self.job.update(status='completed',stage='complete',completedAt=datetime.datetime.now(datetime.timezone.utc).isoformat(),message='Docker Agent Operation Completed. Refresh monitoring to inspect the current state.' if data['action']=='docker-agent' else 'Password saved. Sign in with your new password.' if data['action']=='password' else 'RackSmith restarted and health checks passed.' if data['action']=='restart' else 'Backup completed successfully. View the saved contents in Backup Library.' if data['action']=='backup' else 'Update installed and health checks passed.')
         except Exception:
             # No raw Docker output, exceptions, request body or passwords in logs/status.
             self.job.update(status='failed',message='Operation failed. Run racksmith doctor. The CLI retains recovery configuration and update backups; check the host before retrying.')
@@ -344,6 +351,12 @@ class Handler(http.server.BaseHTTPRequestHandler):
             self.reply(401,{'error':'Manager authentication failed.'});return
         if self.command=='GET' and self.path=='/status':
             self.reply(200,manager.status());return
+        if self.command=='GET' and self.path=='/docker-agent':
+            try:
+                from docker_agent_install import AgentInstallation
+                self.reply(200,AgentInstallation(rs.Deployment(manager.root,manager.project)).status())
+            except Exception:self.reply(503,{'error':'Could not read local Docker agent status. Run sudo racksmith docker-agent status on the host.'})
+            return
         if self.command=='GET' and self.path=='/runtime':
             try:self.reply(200,{'container':manager.runtime()})
             except Exception:self.reply(503,{'error':'Could not read RackSmith container information.'})

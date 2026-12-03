@@ -21,7 +21,7 @@ import time
 from urllib.parse import urlsplit
 from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 
-DEFAULT_IMAGE = 'ghcr.io/kaevyx/racksmith:1.1.1'
+DEFAULT_IMAGE = 'ghcr.io/kaevyx/racksmith:1.2.0'
 INSTALLATION_METADATA=Path('/usr/local/lib/racksmith/installation.json')
 MANAGER_UNIT=Path('/etc/systemd/system/racksmith-manager.service')
 CLI_WRAPPER=Path('/usr/local/bin/racksmith')
@@ -149,6 +149,8 @@ def compose_package():
 def dependencies(install_compose=False):
     if not shutil.which('docker'):
         raise DeploymentError('Docker Engine is missing. Install it for your distribution: https://docs.docker.com/engine/install/ . RackSmith will not reinstall Docker.')
+    if platform.system()=='Linux' and Path('/run/systemd/system').is_dir() and run(['systemctl','is-active','--quiet','docker'],check=False).returncode:
+        raise DeploymentError('Docker Engine is stopped. Start it with sudo systemctl start docker, then rerun the installer. Existing configuration was retained.')
     if run(['docker', 'info'], check=False, timeout=30).returncode:
         raise DeploymentError('Docker Engine is not reachable. Start Docker and check permissions; on Linux try sudo. Do not make the Docker socket world-writable.')
     result = run(['docker', 'compose', 'version', '--short'], check=False, timeout=30)
@@ -246,7 +248,7 @@ class Deployment:
         probe = "fetch('http://127.0.0.1:3000/api/health').then(r=>{if(!r.ok)process.exit(1)}).catch(()=>process.exit(1))"
         self.dc('exec', '-T', 'app', 'node', '-e', probe, timeout=30)
 
-    def purge(self):
+    def purge(self,keep_agent=False):
         self.require()
         reserved={Path('/'),Path('/opt'),Path('/usr'),Path('/usr/local'),Path('/etc'),Path('/var'),Path('/var/lib'),Path('/home'),Path('/root'),Path('/srv'),Path('/tmp'),Path('/var/tmp'),Path('/usr/local/lib'),Path('/usr/local/bin'),Path('/etc/systemd'),Path('/etc/systemd/system'),INSTALLATION_METADATA.parent,Path.home().resolve()}
         if self.root in reserved or self.root.is_symlink() or self.env.is_symlink() or self.compose.is_symlink():
@@ -280,8 +282,9 @@ class Deployment:
         shutil.rmtree(self.root)
         if owned:
             MANAGER_UNIT.unlink(missing_ok=True)
-            CLI_WRAPPER.unlink(missing_ok=True)
-            shutil.rmtree(INSTALLATION_METADATA.parent)
+            if not keep_agent:
+                CLI_WRAPPER.unlink(missing_ok=True)
+                shutil.rmtree(INSTALLATION_METADATA.parent)
             if shutil.which('systemctl'):run(['systemctl','daemon-reload'])
         print('RackSmith fully uninstalled. Containers, volumes, configuration and backups were deleted. No archive was created.')
 
@@ -291,7 +294,8 @@ class Deployment:
             if not self.compose.exists():
                 atomic_write(self.compose, self.template().read_bytes(), exclusive=True)
             self.require()
-            self.healthy()
+            if getattr(args,'image',None) and args.image!=self.values['APP_IMAGE']:self.update(args.image,local_image=getattr(args,'local_image',False),agent_setup=False)
+            else:self.healthy()
             return
         if self.compose.exists():
             raise DeploymentError('Compose file exists without .env.docker. Restore the original configuration before continuing; new passwords must not be generated for existing data.')
@@ -314,7 +318,8 @@ class Deployment:
         # A failed start is recoverable by rerunning install. Keep credentials intact.
         atomic_write(self.compose, self.template().read_bytes(), exclusive=True)
         self.dc('config', '--quiet')
-        self.dc('pull')
+        if getattr(args,'local_image',False):run(['docker','image','inspect',self.values['APP_IMAGE']])
+        else:self.dc('pull')
         self.healthy()
 
     def template(self, name='compose.docker.yaml'):
@@ -325,7 +330,7 @@ class Deployment:
         if os.geteuid()!=0 or not shutil.which('systemctl'):
             raise DeploymentError('In-app deployment controls require the Linux systemd installer run as root. The dashboard remains available without them.')
         overlay=self.root/'compose.management.yaml'
-        atomic_write(overlay,self.template('compose.management.yaml').read_bytes())
+        if not overlay.exists():atomic_write(overlay,self.template('compose.management.yaml').read_bytes(),exclusive=True)
         directory=self.root/'management'
         directory.mkdir(exist_ok=True,mode=0o750)
         os.chmod(directory,0o750)
@@ -334,6 +339,7 @@ class Deployment:
 Description=RackSmith Host Deployment Manager
 After=docker.service network-online.target
 Requires=docker.service
+PartOf=docker.service
 
 [Service]
 Type=simple
@@ -505,7 +511,7 @@ WantedBy=multi-user.target
         self.values = updated
         print('Connection settings updated. Browser URL: ' + updated['PUBLIC_URL'])
 
-    def update(self, image):
+    def update(self, image, local_image=False,agent_setup=True):
         updated = validate(dict(self.values, APP_IMAGE=image))
         self.report('backup','Backing up the database, encryption keys and app data.')
         self.backup()
@@ -514,7 +520,8 @@ WantedBy=multi-user.target
             atomic_write(self.env, config_bytes(updated))
             self.values = updated
             self.report('download','Downloading the official application image.')
-            if self.download_image:self.download_image(image)
+            if local_image:run(['docker','image','inspect',image])
+            elif self.download_image:self.download_image(image)
             else:self.dc('pull', 'app')
             self.report('install','Recreating the application container. The dashboard will briefly disconnect.')
             self.dc('up','-d','--no-deps','app')
@@ -529,6 +536,9 @@ WantedBy=multi-user.target
                 self.healthy()
             raise
         print('Update healthy. PostgreSQL data and encryption keys preserved.')
+        if agent_setup and Path(__file__).with_name('docker_agent_install.py').exists():
+            from docker_agent_install import automatic
+            automatic(self)
 
 
 def show_install_access(deployment, fresh):
@@ -574,12 +584,19 @@ def main(argv=None):
     modes.add_argument('--advanced', action='store_true', help='Choose access mode, port and browser URL.')
     install.add_argument('--defer-access-summary', action='store_true', help=argparse.SUPPRESS)
     install.add_argument('--install-compose', action='store_true')
+    install.add_argument('--local-image', action='store_true', help='Use an explicitly selected, locally built official-repository image without pulling it.')
+    install.add_argument('--docker-agent-port',type=int)
+    install.add_argument('--docker-agent', choices=['auto','install','skip','remove'],default='auto')
+    agent = commands.add_parser('docker-agent')
+    agent.add_argument('operation',choices=['status','install','repair','restart','logs','test','rotate-token','rotate-certificate','remove','disconnect','reconnect','enable-management','disable-management','maintain'])
+    agent.add_argument('--port',type=int)
     access = commands.add_parser('access')
     access.add_argument('--initial', action='store_true', help=argparse.SUPPRESS)
     for name in ('status', 'doctor', 'logs', 'restart', 'backup', 'password-reset', 'db-password-rotate', 'enable-management'):
         commands.add_parser(name)
     update = commands.add_parser('update')
     update.add_argument('--image', required=True, help='Explicit version tag or immutable digest.')
+    update.add_argument('--local-image', action='store_true')
     configure = commands.add_parser('configure')
     for flag in ('url', 'bind', 'port', 'timezone'):
         configure.add_argument('--' + flag)
@@ -590,10 +607,13 @@ def main(argv=None):
     uninstall.add_argument('--confirm', action='store_true')
     uninstall.add_argument('--all', action='store_true', help='Confirm permanent removal of all RackSmith containers, data, settings and backups; no archive.')
     uninstall.add_argument('--purge', action='store_true', help='Permanently delete RackSmith data, configuration and backups; no archive.')
+    agent_removal=uninstall.add_mutually_exclusive_group()
+    agent_removal.add_argument('--remove-docker-agent',action='store_true',help='Also remove the local restricted agent, without changing Docker resources.')
+    agent_removal.add_argument('--keep-docker-agent',action='store_true',help='Retain the separate agent and its credentials when purging RackSmith.')
     args = parser.parse_args(argv)
     deployment = None
     try:
-        dependencies(getattr(args, 'install_compose', False))
+        if args.command!='docker-agent':dependencies(getattr(args, 'install_compose', False))
         deployment = Deployment(args.directory, args.project)
         if deployment.env.exists():
             os.chmod(deployment.env, 0o600)
@@ -608,8 +628,18 @@ def main(argv=None):
             if args.command == 'install':
                 fresh = deployment.values is None
                 deployment.install(args)
+                from docker_agent_install import automatic
+                automatic(deployment,args.docker_agent,port=args.docker_agent_port,reconnect=fresh)
                 if not args.defer_access_summary:
                     show_install_access(deployment, fresh)
+            elif args.command=='docker-agent':
+                from docker_agent_install import AgentInstallation
+                agent=AgentInstallation(deployment)
+                if args.operation=='status':
+                    result=agent.status();print(json.dumps(result,indent=2));return 0 if result.get('service')=='active' and result.get('listening') and result.get('certificateValid') and result.get('dockerAvailable') and result.get('connection',{}).get('connected') else 1
+                elif args.operation=='logs':
+                    text=run(['journalctl','-u','racksmith-docker-agent','-n','100','--no-pager']).stdout.decode(errors='replace');text=re.sub(r'[a-f0-9]{64}', '[REDACTED]',text);print(text)
+                else:print(json.dumps(agent.execute(args.operation,port=args.port),indent=2))
             else:
                 deployment.require()
                 if args.command == 'access':
@@ -639,13 +669,21 @@ def main(argv=None):
                 elif args.command == 'uninstall':
                     if not (args.confirm or args.all):
                         raise DeploymentError('Use uninstall --confirm to retain data, or uninstall --purge --confirm to permanently delete this installation and its data.')
+                    from docker_agent_install import AgentInstallation,UNIT,STATE
+                    if (UNIT.exists() or STATE.exists()) and (args.purge or args.all) and not (args.remove_docker_agent or args.keep_docker_agent):raise DeploymentError('Choose --remove-docker-agent or --keep-docker-agent explicitly before full uninstall. No resources were deleted.')
+                    if args.remove_docker_agent:
+                        agent=AgentInstallation(deployment)
+                        owned_state=agent.read_state()  # Also validate ownership of partial/removed installations.
+                        if UNIT.exists() or owned_state:agent.execute('remove')
                     if args.purge or args.all:
-                        deployment.purge()
+                        if args.keep_docker_agent:deployment.purge(keep_agent=True)
+                        else:deployment.purge()
+                        if args.remove_docker_agent:STATE.unlink(missing_ok=True)
                     else:
                         deployment.dc('down')
                         print('Containers removed. All volumes, configuration, keys and backups retained. Run install to resume.')
                 elif args.command == 'update':
-                    deployment.update(args.image)
+                    deployment.update(args.image,local_image=args.local_image)
         return 0
     except (DeploymentError, OSError, ValueError, KeyError, tarfile.TarError, KeyboardInterrupt) as error:
         # OS errors may include paths but no configuration contents. Never dump tracebacks or subprocess output.
@@ -655,4 +693,6 @@ def main(argv=None):
 
 
 if __name__ == '__main__':
+    # Host helpers import this module; keep one DeploymentError identity for safe CLI diagnostics.
+    sys.modules.setdefault('racksmith',sys.modules[__name__])
     sys.exit(main())

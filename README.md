@@ -4,6 +4,9 @@ A self-hosted dashboard for the servers and services in your homelab. Built with
 
 ## Features
 
+- In-app Setup Guides for every server/service platform, including endpoint-only instructions for custom entries.
+- Unreleased 1.2.0 candidate: automatic local restricted Docker agent installation, verified HTTPS, encrypted registration and host lifecycle controls. See [Docker setup](docs/DOCKER-INTEGRATION.md) before using a candidate build.
+
 - Server/service inventory, clickable monitoring views and a movable Overview dashboard.
 - Complete saved-inventory JSON export, searchable import preview, repeat-import matching and optional workspace/layout restoration.
 - Proxmox node/VM/container metrics and confirmed power controls.
@@ -40,7 +43,7 @@ You can also explicitly request simple mode with `sudo bash -s -- --simple`. You
 To completely uninstall RackSmith, including its database, settings and backups (no archive):
 
 ```sh
-cd ~ && sudo racksmith uninstall --all
+cd ~ && sudo racksmith uninstall --all --remove-docker-agent
 ```
 
 To remove only containers and keep your database, settings and backups:
@@ -52,10 +55,10 @@ sudo racksmith uninstall --confirm
 If the installed management command is unavailable or outdated, use the standalone full uninstaller:
 
 ```sh
-cd ~ && curl -fsSL https://raw.githubusercontent.com/Kaevyx/RackSmith/main/uninstall.sh | sudo bash -s -- --all
+cd ~ && curl -fsSL https://raw.githubusercontent.com/Kaevyx/RackSmith/main/uninstall.sh | sudo bash -s -- --all --remove-docker-agent
 ```
 
-Use `sudo racksmith --help` for all management commands. The longer `uninstall --purge --confirm` remains supported.
+Use `sudo racksmith --help` for all management commands. Full removal explicitly chooses `--remove-docker-agent` or `--keep-docker-agent`. Removing the agent never removes other Docker resources. The longer `uninstall --purge --confirm` remains supported with that explicit agent choice.
 
 Use `sudo racksmith status`, `sudo racksmith doctor` and `sudo racksmith backup` to manage the stack. Updates require an explicit image choice and take a safety backup. See the [beginner installation guide](docs/INSTALL.md) for prerequisites, LAN/proxy access, updates, password rotation and restore.
 

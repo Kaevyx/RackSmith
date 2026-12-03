@@ -15,6 +15,7 @@
 !scripts/container-entrypoint.mjs
 !scripts/health-worker.mjs
 !scripts/database-collector.mjs
+!scripts/local-docker-registration.mjs
 !scripts/collect-licenses.mjs
 **/*.corrupt-*
 **/.env*

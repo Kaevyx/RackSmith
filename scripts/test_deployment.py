@@ -15,13 +15,21 @@ def settings(**changes):
 
 
 class DeploymentTests(unittest.TestCase):
+    def test_uninstall_cannot_remove_another_installations_agent_tombstone(self):
+        import json,docker_agent_install as agent
+        from types import SimpleNamespace
+        with tempfile.TemporaryDirectory() as folder:
+            state=Path(folder)/'agent-state';state.write_text(json.dumps({'directory':'/other','project':'another'}));deployment=rs.Deployment(folder);deployment.values=settings()
+            fcntl=SimpleNamespace(LOCK_EX=1,LOCK_NB=2,flock=lambda *args:None)
+            with patch.dict(rs.sys.modules,{'fcntl':fcntl}),patch.object(agent,'STATE',state),patch.object(agent,'UNIT',Path(folder)/'absent-unit'),patch.object(rs,'dependencies'),patch.object(rs,'Deployment',return_value=deployment),patch.object(deployment,'require'),patch.object(deployment,'purge') as purge,contextlib.redirect_stderr(io.StringIO()):
+                self.assertEqual(rs.main(['--directory',folder,'uninstall','--all','--remove-docker-agent']),1);purge.assert_not_called();self.assertTrue(state.exists())
     def test_uninstall_all_alias_confirms_full_removal(self):
         from types import SimpleNamespace
         with tempfile.TemporaryDirectory() as folder:
             deployment=rs.Deployment(folder);deployment.values=settings()
             fcntl=SimpleNamespace(LOCK_EX=1,LOCK_NB=2,flock=lambda *args:None)
             with patch.dict(rs.sys.modules,{'fcntl':fcntl}),patch.object(rs,'dependencies'),patch.object(rs,'Deployment',return_value=deployment),patch.object(deployment,'require'),patch.object(deployment,'purge') as purge,contextlib.redirect_stdout(io.StringIO()):
-                self.assertEqual(rs.main(['--directory',folder,'uninstall','--all']),0)
+                self.assertEqual(rs.main(['--directory',folder,'uninstall','--all','--keep-docker-agent']),0)
                 purge.assert_called_once()
 
     def test_commands_cannot_consume_piped_installer_input(self):
@@ -157,18 +165,23 @@ class DeploymentTests(unittest.TestCase):
     def test_existing_engine_and_compose_need_no_packages(self):
         with patch.object(rs.shutil,'which',return_value='/usr/bin/docker'), patch.object(rs,'run',return_value=subprocess.CompletedProcess([],0,b'2.40.0',b'')) as run:
             rs.dependencies()
-            self.assertEqual(len(run.call_args_list),2)
+            self.assertEqual(len([call for call in run.call_args_list if call.args[0][0]=='docker']),2)
 
     def test_missing_compose_can_install_available_package(self):
         results=[subprocess.CompletedProcess([],0,b'',b''),subprocess.CompletedProcess([],1,b'',b''),subprocess.CompletedProcess([],0,b'',b''),subprocess.CompletedProcess([],0,b'',b''),subprocess.CompletedProcess([],0,b'2.40.0',b'')]
-        with patch.object(rs.shutil,'which',return_value='/usr/bin/docker'),patch.object(rs,'run',side_effect=results) as run,patch.object(rs,'compose_package',return_value=['apt-get','install','-y','docker-compose-v2']):
+        def result(args,**kwargs):return subprocess.CompletedProcess(args,0,b'',b'') if args[0]=='systemctl' else results.pop(0)
+        with patch.object(rs.shutil,'which',return_value='/usr/bin/docker'),patch.object(rs,'run',side_effect=result) as run,patch.object(rs,'compose_package',return_value=['apt-get','install','-y','docker-compose-v2']):
             rs.dependencies(True)
             self.assertIn(['apt-get','install','-y','docker-compose-v2'],[call.args[0] for call in run.call_args_list])
 
     def test_daemon_failure_is_actionable(self):
-        with patch.object(rs.shutil,'which',return_value='/usr/bin/docker'),patch.object(rs,'run',return_value=subprocess.CompletedProcess([],1,b'',b'')):
+        with patch.object(rs.platform,'system',return_value='Windows'),patch.object(rs.shutil,'which',return_value='/usr/bin/docker'),patch.object(rs,'run',return_value=subprocess.CompletedProcess([],1,b'',b'')):
             with self.assertRaisesRegex(rs.DeploymentError,'Docker Engine is not reachable'):
                 rs.dependencies()
+    def test_stopped_systemd_engine_is_not_socket_activated(self):
+        with patch.object(rs.platform,'system',return_value='Linux'),patch.object(Path,'is_dir',return_value=True),patch.object(rs.shutil,'which',return_value='/usr/bin/docker'),patch.object(rs,'run',return_value=subprocess.CompletedProcess([],1,b'',b'')) as command:
+            with self.assertRaisesRegex(rs.DeploymentError,'systemctl start docker'):rs.dependencies()
+            self.assertEqual(command.call_args.args[0],['systemctl','is-active','--quiet','docker']);self.assertEqual(command.call_count,1)
 
     def test_compose_environment_cannot_override_saved_passwords(self):
         with tempfile.TemporaryDirectory() as folder,patch.dict(rs.os.environ,{'POSTGRES_PASSWORD':'wrong-exported-password'}),patch.object(rs,'run') as run:
@@ -207,7 +220,7 @@ class DeploymentTests(unittest.TestCase):
             deployment.progress=lambda stage,message,details:events.append(stage)
             rs.atomic_write(deployment.env,rs.config_bytes(settings()))
             with patch.object(deployment,'backup'),patch.object(deployment,'dc'),patch.object(deployment,'healthy'),contextlib.redirect_stdout(io.StringIO()):
-                deployment.update('ghcr.io/kaevyx/racksmith:sha-abc1234')
+                deployment.update('ghcr.io/kaevyx/racksmith:sha-abc1234',agent_setup=False)
             self.assertEqual(events,['backup','download','install','health'])
 
     def test_existing_configuration_and_interrupted_install_preserved(self):

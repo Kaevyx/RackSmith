@@ -9,15 +9,50 @@ import re
 import socket
 import ssl
 import threading
+import ipaddress
 from pathlib import Path
 
 READ = re.compile(r"^/(version|info|containers/json\?all=1|images/json|networks|volumes|containers/[a-f0-9]{64}/(json|stats\?stream=false))$")
 WRITE = re.compile(r"^/containers/([a-f0-9]{64})/(start|pause|unpause|stop\?t=10|restart\?t=10)$")
 MAX_BYTES = 8 * 1024 * 1024
 
+def fields(value, names):
+    if not isinstance(value, dict):raise ValueError('Invalid Engine object')
+    return {key:value.get(key) for key in names}
+
+def safe_response(path, value):
+    """Allowlist at the host boundary too, before anything reaches RackSmith."""
+    if path=='/version':return fields(value, ['Version','ApiVersion','MinAPIVersion','Os','Arch'])
+    if path=='/info':return fields(value, ['Name','OperatingSystem','Architecture'])
+    if path=='/containers/json?all=1':
+        result=[]
+        for raw in value:
+            item=fields(raw,['Id','Names','Image','ImageID','State','Created'])
+            item['Ports']=[fields(port,['IP','PrivatePort','PublicPort','Type']) for port in raw.get('Ports') or []]
+            item['NetworkSettings']={'Networks':{key:{} for key in (raw.get('NetworkSettings',{}).get('Networks') or {})}}
+            item['Mounts']=[fields(m,['Type','Name','Destination','RW']) for m in raw.get('Mounts',[])]
+            item['Labels']={key:(label if re.fullmatch(r'(com\.docker\.compose\.(project|service)|org\.opencontainers\.image\.(title|version)|io\.racksmith\.manage)',key) else '[Value Hidden]') for key,label in (raw.get('Labels') or {}).items()}
+            result.append(item)
+        return result
+    if re.fullmatch(r'/containers/[a-f0-9]{64}/json',path):
+        state=value.get('State',{})
+        return fields(value,['Id','Name','Created','RestartCount']) | {'State':fields(state,['Status','Running','StartedAt']) | {'Health':{'Status':(state.get('Health') or {}).get('Status')}}}
+    if path.endswith('/stats?stream=false'):
+        result=fields(value,['cpu_stats','precpu_stats','memory_stats','networks','blkio_stats'])
+        for key in ['cpu_stats','precpu_stats']:
+            cpu=value.get(key) or {};result[key]=fields(cpu,['system_cpu_usage','online_cpus']) | {'cpu_usage':fields(cpu.get('cpu_usage') or {},['total_usage','percpu_usage'])}
+        memory=value.get('memory_stats') or {};result['memory_stats']=fields(memory,['usage','limit']) | {'stats':fields(memory.get('stats') or {},['cache','inactive_file'])}
+        result['networks']={name:fields(data,['rx_bytes','tx_bytes']) for name,data in (value.get('networks') or {}).items()}
+        result['blkio_stats']={'io_service_bytes_recursive':(value.get('blkio_stats') or {}).get('io_service_bytes_recursive')}
+        return result
+    if path=='/images/json':return [fields(item,['Id','RepoTags','RepoDigests','Size','Created']) for item in value]
+    if path=='/networks':return [fields(item,['Id','Name','Driver','Scope']) | {'IPAM':{'Config':[fields(config,['Subnet','Gateway']) for config in ((item.get('IPAM') or {}).get('Config') or [])]}} for item in value]
+    if path=='/volumes':return {'Volumes':[fields(item,['Name','Driver','Scope','CreatedAt']) for item in value.get('Volumes') or []]}
+    raise ValueError('Unsupported response')
+
 class Engine(http.client.HTTPConnection):
-    def __init__(self, path):
-        super().__init__('localhost', timeout=15)
+    def __init__(self, path, timeout=15):
+        super().__init__('localhost', timeout=timeout)
         self.path = path
     def connect(self):
         self.sock = socket.socket(socket.AF_UNIX, socket.SOCK_STREAM)
@@ -25,7 +60,7 @@ class Engine(http.client.HTTPConnection):
         self.sock.connect(self.path)
 
 def engine_request(path, method, socket_path):
-    conn = Engine(socket_path)
+    conn = Engine(socket_path,timeout=30 if method=='POST' else 15)
     try:
         conn.request(method, path, headers={'Content-Length': '0', 'Accept': 'application/json'})
         response = conn.getresponse()
@@ -58,8 +93,8 @@ class Handler(http.server.BaseHTTPRequestHandler):
         self.handle_api('POST')
     def handle_api(self, method):
         provided = self.headers.get('Authorization', '')
-        read = hmac.compare_digest(provided, 'Bearer ' + self.server.read_token)
-        manage = bool(self.server.manage_token) and hmac.compare_digest(provided, 'Bearer ' + self.server.manage_token)
+        read = hmac.compare_digest(provided.encode(), ('Bearer ' + self.server.read_token).encode())
+        manage = bool(self.server.manage_token) and hmac.compare_digest(provided.encode(), ('Bearer ' + self.server.manage_token).encode())
         if not (read or manage):
             return self.respond(401, b'{"error":"Authentication required"}')
         write = WRITE.fullmatch(self.path) if method == 'POST' else None
@@ -72,20 +107,18 @@ class Handler(http.server.BaseHTTPRequestHandler):
         try:
             if write:
                 status, data = engine_request('/containers/' + write[1] + '/json', 'GET', self.server.socket_path)
-                if status != 200 or json.loads(data).get('Config', {}).get('Labels', {}).get('io.racksmith.manage') != 'true':
+                if status != 200 or ((json.loads(data).get('Config') or {}).get('Labels') or {}).get('io.racksmith.manage') != 'true':
                     return self.respond(403, b'{"error":"Container management label is required"}')
             status, data = engine_request(self.path, method, self.server.socket_path)
             if status >= 300:
                 data = b'{"error":"Docker operation rejected"}'
-            elif method == 'GET' and re.fullmatch(r'/containers/[a-f0-9]{64}/json', self.path):
-                # Do not transmit Env, host configuration, commands or health-check output.
-                raw = json.loads(data)
-                state = raw.get('State', {})
-                data = json.dumps({k: raw.get(k) for k in ['Id', 'Name', 'Created', 'RestartCount']} | {'State': {'Status': state.get('Status'), 'Running': state.get('Running'), 'StartedAt': state.get('StartedAt'), 'Health': {'Status': state.get('Health', {}).get('Status')}}}).encode()
+            elif method == 'GET':
+                data = json.dumps(safe_response(self.path,json.loads(data)),allow_nan=False).encode()
+            if len(data)>MAX_BYTES:raise ValueError('Filtered response too large')
             self.respond(status, data)
             if write:
                 print(json.dumps({'action': write[2].split('?')[0], 'container': write[1], 'status': status}), flush=True)
-        except (OSError, ValueError, http.client.HTTPException):
+        except (OSError, ValueError, TypeError, KeyError, AttributeError, http.client.HTTPException):
             self.respond(502, b'{"error":"Docker Engine unavailable"}')
         finally:
             self.server.slots.release()
@@ -94,6 +127,9 @@ class Server(http.server.ThreadingHTTPServer):
     daemon_threads = True
     def get_request(self):
         connection, address = super().get_request()
+        if self.allow_network and ipaddress.ip_address(address[0]) not in self.allow_network:
+            connection.close()
+            raise OSError('Source network is not permitted')
         connection.settimeout(10)
         return self.context.wrap_socket(connection, server_side=True, do_handshake_on_connect=False), address
     def process_request(self, request, address):
@@ -115,15 +151,23 @@ class Server(http.server.ThreadingHTTPServer):
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument('--bind', required=True, help='Private/VPN interface address')
+    parser.add_argument('--config', help='Private JSON configuration installed by the Linux installer')
+    parser.add_argument('--bind', help='Private/VPN interface address')
     parser.add_argument('--port', type=int, default=9443)
     parser.add_argument('--socket', default='/var/run/docker.sock')
-    parser.add_argument('--certificate', required=True)
-    parser.add_argument('--private-key', required=True)
-    parser.add_argument('--read-token-file', required=True)
+    parser.add_argument('--certificate')
+    parser.add_argument('--private-key')
+    parser.add_argument('--read-token-file')
     parser.add_argument('--manage-token-file')
     parser.add_argument('--client-ca', help='Optional CA for mandatory client certificate authentication')
+    parser.add_argument('--allow-network', help='Optional allowed source CIDR, enforced before TLS')
     args = parser.parse_args()
+    if args.config:
+        config=json.loads(Path(args.config).read_text())
+        allowed={'bind','port','socket','certificate','private_key','read_token_file','manage_token_file','client_ca','allow_network'}
+        if not isinstance(config,dict) or set(config)-allowed:parser.error('Unsupported agent configuration')
+        for key,value in config.items():setattr(args,key,value)
+    if not all((args.bind,args.certificate,args.private_key,args.read_token_file)) or type(args.port) is not int or not 1<=args.port<=65535:parser.error('A bind address, HTTPS credentials and valid port are required')
     read_token = Path(args.read_token_file).read_text().strip()
     manage_token = Path(args.manage_token_file).read_text().strip() if args.manage_token_file else ''
     if not re.fullmatch('[a-f0-9]{64}', read_token) or manage_token and (not re.fullmatch('[a-f0-9]{64}', manage_token) or manage_token == read_token):
@@ -135,6 +179,7 @@ def main():
         context.load_verify_locations(args.client_ca)
         context.verify_mode = ssl.CERT_REQUIRED
     server = Server((args.bind, args.port), Handler)
+    server.allow_network=ipaddress.ip_network(args.allow_network) if args.allow_network else None
     server.context = context
     server.connections = threading.BoundedSemaphore(16)
     server.socket_path, server.read_token, server.manage_token = args.socket, read_token, manage_token

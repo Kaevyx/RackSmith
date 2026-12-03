@@ -1,5 +1,6 @@
 """Opt-in Linux/Docker integration check. Creates only a unique disposable Compose project."""
 import argparse
+import os
 import json
 from pathlib import Path
 import secrets
@@ -11,14 +12,16 @@ with tempfile.TemporaryDirectory(prefix='racksmith-check-') as folder:
     deployment=rs.Deployment(folder,project)
     try:
         rs.dependencies()
-        args=argparse.Namespace(mode='local',port='18376',url='http://localhost:18376',bind='127.0.0.1',image=rs.DEFAULT_IMAGE,timezone='UTC')
+        image=os.environ.get('TEST_IMAGE',rs.DEFAULT_IMAGE)
+        args=argparse.Namespace(mode='local',port='18376',url='http://localhost:18376',bind='127.0.0.1',image=image,timezone='UTC',local_image=bool(os.environ.get('TEST_IMAGE')))
         deployment.install(args)
         original=deployment.env.read_bytes()
         deployment.install(args)
         assert original == deployment.env.read_bytes(), 'Rerun changed credentials'
         insert="INSERT INTO entries(id,name,kind,type,url) VALUES('aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa','Deployment Fixture','server','Custom','https://example.com');"
         deployment.dc('exec','-T','postgres','psql','-U','homelab','-d','homelab','-v','ON_ERROR_STOP=1',data=insert.encode())
-        deployment.update(rs.DEFAULT_IMAGE)
+        # The separate systemd host acceptance runner tests automatic agent setup.
+        deployment.update(image,local_image=bool(os.environ.get('TEST_IMAGE')),agent_setup=False)
         deployment.configure(argparse.Namespace(url='http://localhost:18376',bind='127.0.0.1',port='18376',timezone='Europe/London'))
         backup=deployment.backup()
         assert (backup/'app-data.tar.gz').stat().st_size > 0

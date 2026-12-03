@@ -13,7 +13,68 @@ Choose either:
 
 For local Docker, the agent runs beside RackSmith on the same Linux machine; RackSmith connects using a private host address or DNS name. `localhost` is deliberately rejected as a remote integration target. Docker Desktop users can run the agent in a separate container with access to Desktop's Linux Engine socket. Remote hosts use the same architecture over a trusted private network or VPN, with HTTPS still enabled.
 
-## Install the restricted agent
+## Automatic local installation (unreleased 1.2.0 candidate)
+
+The guided Linux installer provisions the existing restricted agent after the app becomes healthy: HTTPS, tokens, systemd, automatic inventory registration and a real initial snapshot. Older published installers do not provision the agent. Do not pull an unpublished registry tag: build the reviewed feature commit and select its explicit image with `--local-image`.
+
+Requirements: running rootful Docker Engine, Compose V2, Linux/systemd, Python 3.10+ and OpenSSL (installed through apt if missing on Debian/Ubuntu). The Docker installer still needs Docker to run RackSmith itself; the agent helper skips when no Engine exists. Native LXC, Windows/macOS, rootless Docker and custom host/external-network deployments retain manual/remote setup.
+
+Options: `--docker-agent=auto` (default), `install`, `skip`, `remove`; `--docker-agent-port 9444` resolves a port conflict. Auto preserves explicitly disconnected/removed agents; install explicitly reconnects. Registration failure returns nonzero, retains app data and resumable private state, and prints a repair command. Reruns preserve valid credentials and stable IDs, without overwriting remote connections.
+
+The installer detects the app's actual **project-owned bridge gateway/subnet**. HTTPS binds only to that private IPv4 gateway, with source CIDR filtering before TLS. It assumes neither a LAN IP, default bridge range nor static container IP. The endpoint shown in Local Agent status is separate from the browser console URL. Docker daemon configuration and firewall policy are never rewritten; Engine TCP ports are not opened.
+
+Host files and trust:
+
+- `/usr/local/lib/racksmith/docker-agent.py` and `docker_agent_install.py`: root-owned code.
+- `/etc/racksmith-docker/`: agent-owned mode 0700; token, leaf key/certificate and JSON config mode 0600.
+- `/etc/racksmith-docker-ca/`: root-only mode 0700; CA key mode 0600 and public CA certificate. The agent cannot read the CA private key.
+- `/var/lib/racksmith/docker-agent.json`: root-only ownership and stable registration IDs.
+- `racksmith-docker-agent.service`: dedicated non-root user, existing socket supplementary group, no capabilities, restrictive umask, filesystem/kernel protection, enabled at boot and restarted with Docker.
+- Daily maintenance timer renews the one-year leaf within 30 days of expiry using the same CA. The ten-year CA needs administrator renewal before expiry.
+
+The read token is generated with `openssl rand -hex 32`. Token and public CA enter the app over Docker exec **stdin**, never argv, Compose, logs or browser responses. Registration reuses the existing encryption key and Docker tables, obtains an actual verified HTTPS snapshot first, then atomically creates inventory/connection records. The existing widget and monitoring page consume that snapshot. Linked Docker health checks use the authenticated API and trusted CA.
+
+## Upgrade and recovery
+
+Version 1.0.23 predates Docker integration. Versions 1.1.x include agent source but their installer does not create its service. Take `sudo racksmith backup`, select the reviewed image and rerun its matching installer with the original directory/project. Keep `.env.docker`, passwords, keys, volumes and Compose files. Explicit image changes use existing backups and health/recovery checks. `RACKSMITH_SOURCE_REVISION` pins helper downloads to a reviewed 40-character commit. `--local-image` validates a deliberately built local image without pulling.
+
+```sh
+sudo racksmith docker-agent status
+sudo racksmith docker-agent test
+sudo racksmith docker-agent repair
+sudo racksmith docker-agent restart
+sudo racksmith docker-agent logs
+sudo racksmith docker-agent rotate-token
+sudo racksmith docker-agent rotate-certificate
+sudo racksmith docker-agent disconnect
+sudo racksmith docker-agent reconnect
+```
+
+Test runs authenticated HTTPS **inside the app container**. Status reports service, Docker, listener, certificate verification, live API reachability and last successful sync. Rotation preserves the CA; failed validation restores previous host credentials for an existing connection. Interrupted fresh installs retain state for repair. Upgrade an app image missing the registrar first. Existing unmanaged agent credentials are not silently adopted/overwritten.
+
+These controls also appear in **Connection Settings → Local Docker Agent** with the updated Linux host manager. Operations require login, same origin, current password, confirmation, bounded requests, rate limiting and serialized fixed-action jobs. Manual remote forms remain independent. Inventory/connection deletion is respected by routine repair; explicitly Reconnect to restore it.
+
+Management remains off by default. `docker-agent enable-management` generates a separate token; `disable-management` removes it. Container actions still require confirmation, audit and the exact label `io.racksmith.manage=true`.
+
+## Firewall and troubleshooting
+
+No firewall is enabled or rewritten. Status detects installed UFW/nftables/iptables tools, not every custom policy. Permit the **displayed bridge subnet** to the displayed gateway/agent port in host INPUT policy. For an already enabled UFW host, adapt `sudo ufw allow from <displayed-subnet> to <displayed-gateway> port 9443 proto tcp` after reviewing policy. Never expose the agent publicly or open Docker TCP 2375/2376.
+
+Refused: check service/port. Timeout: bridge route/firewall. TLS error: certificate/SAN and repair. 401: rotate/re-register credentials. Registration failure: matching image/database, then repair. Missing project bridge: correct custom networking; no host-network fallback. Use `systemctl status racksmith-docker-agent` and `journalctl -u racksmith-docker-agent -n 100 --no-pager`; request headers/payloads are not logged.
+
+## Removal
+
+`sudo racksmith docker-agent remove` removes only the agent service/timer and credentials and disconnects its encrypted connection. It never deletes Engine containers, images, networks or volumes, or changes daemon configuration. Root-only tombstone metadata retains identity for explicit reinstall; routine updates respect removal.
+
+Full app purge must choose `--remove-docker-agent` or `--keep-docker-agent`. Keeping retains agent/CLI/configuration, but its app bridge may disappear when Compose is removed; reinstall the same project and repair. Normal app removal retains app/database volumes. Full purge remains destructive to RackSmith's own data.
+
+## Manual restricted agent on a remote host
+
+Host CA/agent credentials are outside the app-data backup. Include the documented `/etc/racksmith-docker*` paths in a secure host backup. After restoring an older app database, use `docker-agent reconnect` to register the current host identity explicitly. Offline removal erases host credentials immediately and records pending app-connection cleanup; routine installation/update retries it without reinstalling the agent, or run `docker-agent disconnect` when the app is available. The non-login service account and non-secret ownership tombstone are retained for safe reinstall.
+
+Docker Engine has no built-in web console. The automatic inventory entry initially identifies its protected API address, which is reachable from RackSmith's container rather than your browser. Use **View Docker Monitoring**, or edit that entry's Console URL if you have a separate console such as Portainer. Its API settings remain separate.
+
+Automatic setup applies only to the local guided installation. Remote hosts/custom deployments use the steps below and separate inventory connections.
 
 Install Python 3.10+ on the Linux Docker host. Copy `scripts/docker-agent.py` to `/usr/local/lib/racksmith/docker-agent.py`. The agent requires only the Python standard library. It needs permission to access the Unix socket; membership of the `docker` group itself conveys host privileges. Run it under a dedicated service account with only the files and socket access it needs.
 
@@ -53,7 +114,7 @@ WantedBy=multi-user.target
 
 If using the service account, assign that account ownership of the credential directory/files while preserving directory mode 700 and file mode 600. Add `--manage-token-file /etc/racksmith-docker/manage-token` to opt in to host-side management. Reload systemd, enable and start the service. Bind a private/VPN interface and restrict TCP 9443 to the RackSmith host in your firewall. No Docker TCP port needs opening. Do not expose this component publicly.
 
-The agent does not install or alter Docker daemon configuration. Removing its service and private files disables access without changing Docker resources. Its socket access is privileged even though its HTTP interface is restricted; keep the agent and host patched. Resource limits: eight concurrent Engine requests, 15-second upstream timeout, 8 MB response limit, no request bodies. Engine inspection sent through the agent excludes environment variables, commands, host configuration and health-check output.
+The agent does not install or alter Docker daemon configuration. Removing its service and private files disables access without changing Docker resources. Its socket access is privileged even though its HTTP interface is restricted; keep the agent and host patched. Resource limits: eight concurrent Engine requests, 15-second read / 30-second mutation upstream timeout, 8 MB response limit, no request bodies. Engine inspection sent through the agent excludes environment variables, commands, host configuration and health-check output.
 
 If port 9443 is already occupied (for example by Portainer), choose another agent port with `--port 9444` and use that port in RackSmith's Docker API endpoint. The inventory Console URL and the agent API URL are separate settings.
 
@@ -80,7 +141,7 @@ Monitoring runs in the existing worker, independently of the browser, with two c
 
 Management is off by default. Enable it in connection settings, use a management token, and add `io.racksmith.manage=true` to containers managed through the agent. The label is a host-side allowlist and cannot be added by RackSmith. With Compose, put it under the target service's `labels` and recreate that container through your normal deployment process. The read token can never perform mutations, even if RackSmith's management checkbox is enabled.
 
-Start, Stop, Restart, Pause and Unpause require a centered confirmation explaining the effect and identifying the host/container. Stop and restart use a fixed 10-second graceful timeout; action requests allow at least 20 seconds for a reply. Lost network replies are recorded as an unknown outcome, monitoring is refreshed, and the user is told to check the state before retrying. The backend validates the full 64-character container ID, checks ownership by inspecting it on the selected host, enforces host permission, serialises operations against sync and records pending/completed/failed/unknown audit events before refreshing monitoring. Paused/frozen processes resume only after Unpause. Read-only or stale views disable action controls. No removal or arbitrary exec endpoint exists. Audit history is available in the monitoring view; pending events after a process crash mean the outcome must be checked on Docker before retrying.
+Start, Stop, Restart, Pause and Unpause require a centered confirmation explaining the effect and identifying the host/container. Stop and restart use a fixed 10-second graceful timeout; action requests allow at least 35 seconds for a reply. Lost network replies are recorded as an unknown outcome, monitoring is refreshed, and the user is told to check the state before retrying. The backend validates the full 64-character container ID, checks ownership by inspecting it on the selected host, enforces host permission, serialises operations against sync and records pending/completed/failed/unknown audit events before refreshing monitoring. Paused/frozen processes resume only after Unpause. Read-only or stale views disable action controls. No removal or arbitrary exec endpoint exists. Audit history is available in the monitoring view; pending events after a process crash mean the outcome must be checked on Docker before retrying.
 
 ## Data and backups
 

@@ -4,9 +4,11 @@ import {EventEmitter} from 'node:events';
 import pg from 'pg';
 import {dockerHttp,dockerUrl,dockerPath,DockerError} from '../lib/docker-http.mjs';
 import {dockerSnapshot,dockerStats,safeDockerLabels} from '../lib/docker-client.mjs';
-import {ensureDockerSchema,saveDocker,dockerStatus,syncDockerHost,disconnectDocker,dockerAction} from '../lib/docker-monitor.mjs';
+import {ensureDockerSchema,saveDocker,dockerStatus,syncDockerHost,disconnectDocker,dockerAction,registerLocalDocker,disconnectLocalDocker,dockerConfig} from '../lib/docker-monitor.mjs';
 import {defaultWidgetOrder,normalizeWidgetOrder} from '../lib/dashboard-preferences.mjs';
+import {localAgentInput} from '../lib/local-agent-registration-input.mjs';
 const id='a'.repeat(64),other='b'.repeat(64),token=randomBytes(32).toString('hex');
+const protocol={action:'status',entryId:randomUUID(),localAgentId:randomUUID()};assert.deepEqual(localAgentInput(protocol),protocol);for(const data of [{...protocol,entryId:[protocol.entryId]},{...protocol,action:'shell'},{...protocol,command:'id'},{...protocol,action:'register'}])assert.throws(()=>localAgentInput(data));
 for(const url of ['http://docker.example.net','https://127.0.0.1:9443','https://169.254.169.254','https://user:pass@docker.example.net','https://docker.example.net/exec','https://docker.example.net/?x=1'])assert.throws(()=>dockerUrl(url));
 assert.equal(dockerUrl('https://docker.example.net:9443'),'https://docker.example.net:9443');
 for(const path of ['/containers/create','/containers/'+id+'/exec','/containers/'+id+'/stop?t=30','/containers/'+id+'/archive','/images/prune','/containers/../../version'])assert.equal(dockerPath(path,'POST'),false);
@@ -32,7 +34,7 @@ await assert.rejects(dockerSnapshot(config,{http:async(c,path,options)=>path==='
 assert.ok(defaultWidgetOrder.includes('docker'));assert.deepEqual(normalizeWidgetOrder(['inventory','health']).slice(0,2),['inventory','health']);
 process.env.INTEGRATION_ENCRYPTION_KEY=randomBytes(32).toString('hex');const schema='racksmith_docker_'+randomBytes(6).toString('hex'),admin=new pg.Pool({connectionString:process.env.DATABASE_URL});await admin.query(`CREATE SCHEMA ${schema}`);const pool=new pg.Pool({connectionString:process.env.DATABASE_URL,options:`-c search_path=${schema}`,max:4});
 try{
- await pool.query('CREATE TABLE entries(id UUID PRIMARY KEY,type TEXT,kind TEXT)');await ensureDockerSchema(pool);const entryId=randomUUID(),second=randomUUID();await pool.query("INSERT INTO entries VALUES($1,'Docker','service'),($2,'Docker','service')",[entryId,second]);
+ await pool.query('CREATE TABLE entries(id UUID PRIMARY KEY,type TEXT,kind TEXT,name TEXT,url TEXT,host TEXT,description TEXT,"checkMode" TEXT,"checkInterval" INT)');await ensureDockerSchema(pool);const entryId=randomUUID(),second=randomUUID();await pool.query("INSERT INTO entries(id,type,kind) VALUES($1,'Docker','service'),($2,'Docker','service')",[entryId,second]);
  await saveDocker(pool,{...config,entryId},{http});await saveDocker(pool,{...config,name:'Second Engine',entryId:second},{http});let status=await dockerStatus(pool);assert.equal(status.hosts.length,2);assert.ok(!JSON.stringify(status).includes(token));const encrypted=(await pool.query('SELECT secret FROM docker_connections LIMIT 1')).rows[0].secret;assert.ok(!encrypted.includes(token));
  await assert.rejects(dockerAction(pool,{entryId,id,action:'stop',confirmed:true},{http}),{code:'permission'});assert.equal(writes,0);
  await saveDocker(pool,{...config,entryId,management:true},{http});await assert.rejects(dockerAction(pool,{entryId,id,action:'stop',confirmed:false},{http}),{code:'confirmation'});assert.equal(writes,0);
@@ -41,6 +43,16 @@ try{
  await assert.rejects(dockerAction(pool,{entryId,id,action:'stop',confirmed:true},{http:async(c,path,options={})=>{if(options.method==='POST')throw new DockerError('connection','Reply lost');return http(c,path,options)}}),{code:'uncertain'});assert.equal((await pool.query('SELECT status FROM docker_actions ORDER BY id DESC LIMIT 1')).rows[0].status,'unknown');
  await pool.query("UPDATE docker_connections SET last_attempt_at=NOW()-INTERVAL '10 seconds',next_attempt_at=NOW()-INTERVAL '1 second' WHERE entry_id=$1",[entryId]);await syncDockerHost(pool,entryId,{http:async()=>{throw new DockerError('connection','Fixture unavailable')}});status=await dockerStatus(pool);assert.equal(status.hosts.find(x=>x.entryId===entryId).stale,true);assert.equal(status.hosts.find(x=>x.entryId===entryId).snapshot.counts.running,1);assert.equal(status.hosts.find(x=>x.entryId===second).stale,false);
  const lock=await pool.connect();try{await lock.query('SELECT pg_advisory_lock(hashtextextended($1,893708))',[second]);let calls=0;await syncDockerHost(pool,second,{force:true,http:async()=>{calls++}});assert.equal(calls,0)}finally{await lock.query('SELECT pg_advisory_unlock(hashtextextended($1,893708))',[second]);lock.release()}
+ const localId=randomUUID(),localAgentId=randomUUID(),local={...config,entryId:localId,localAgentId};
+ const failedId=randomUUID();await assert.rejects(registerLocalDocker(pool,{...local,entryId:failedId},{http:async()=>{throw new DockerError('connection','Unavailable')}}));assert.equal((await pool.query('SELECT id FROM entries WHERE id=$1',[failedId])).rowCount,0);
+ await registerLocalDocker(pool,local,{http});await registerLocalDocker(pool,local,{http});assert.equal((await pool.query('SELECT COUNT(*)::int AS n FROM entries WHERE id=$1',[localId])).rows[0].n,1);assert.equal((await dockerConfig(pool,localId)).token,token);assert.equal((await dockerStatus(pool)).hosts.find(x=>x.entryId===localId).localAgentId,localAgentId);
+ await assert.rejects(registerLocalDocker(pool,{...local,entryId:second},{http}),{code:'ownership'});assert.equal((await dockerConfig(pool,second)).name,'Second Engine');
+ await assert.rejects(saveDocker(pool,{...local,token:'b'.repeat(64)},{http}),{code:'managed'});
+ await disconnectLocalDocker(pool,localId,localAgentId);assert.equal(await dockerConfig(pool,localId),null);assert.equal((await dockerStatus(pool)).hosts.some(x=>x.entryId===localId),false);assert.equal((await pool.query('SELECT secret FROM docker_connections WHERE entry_id=$1',[localId])).rows[0].secret,'');
+ await assert.rejects(saveDocker(pool,{...local,token:''},{http}),{code:'managed'});
+ await registerLocalDocker(pool,{...local,token:'c'.repeat(64)},{http});assert.equal((await dockerConfig(pool,localId)).token,'c'.repeat(64));assert.ok(!(await pool.query('SELECT secret FROM docker_connections WHERE entry_id=$1',[localId])).rows[0].secret.includes('c'.repeat(64)));
+ await assert.rejects(registerLocalDocker(pool,{...local,token:'d'.repeat(64)},{http:async()=>{throw new DockerError('connection','Unavailable')}}));assert.equal((await dockerConfig(pool,localId)).token,'c'.repeat(64));
+ await pool.query('DELETE FROM entries WHERE id=$1',[localId]);
  await disconnectDocker(pool,entryId);assert.equal((await dockerStatus(pool)).hosts.length,1);assert.equal((await pool.query('SELECT COUNT(*)::int AS n FROM entries')).rows[0].n,2);await pool.query('DELETE FROM entries WHERE id=$1',[second]);assert.equal((await dockerStatus(pool)).hosts.length,0);
  console.log('Docker regression tests passed: HTTPS/auth guards, SSRF, metrics, resource discovery, encrypted multi-host persistence, stale retention, locks, permissions, confirmation, ownership, audit, refresh and disconnect.');
 }finally{await pool.end();await admin.query(`DROP SCHEMA ${schema} CASCADE`);await admin.end()}
