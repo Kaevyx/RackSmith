@@ -180,9 +180,18 @@ dialog.backup-library-dialog{position:fixed;inset:0;height:fit-content;margin:au
 .catalog .catalog-entry-link:hover,.catalog .catalog-settings-link:hover{text-decoration:underline}
 .catalog .catalog-add{margin-top:auto;padding:10px 12px;display:inline-flex;align-items:center;justify-content:center;gap:7px;font-size:12px}
 .docker-fields{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:20px}
+.docker-fields>label{display:flex;flex-direction:column;gap:8px;min-width:0;margin:0;color:var(--muted);font-size:12px}
+.docker-fields>label:last-child{grid-column:1/-1}
+.docker-fields input,.docker-fields select{display:block;width:100%;min-height:44px;box-sizing:border-box;padding:11px 13px;background:var(--bg);color:var(--text);border:1px solid var(--line);border-radius:8px;font-size:12px}
+.docker-fields input:focus,.docker-fields select:focus,.docker-fields textarea:focus{outline:2px solid var(--accent);outline-offset:2px}
 .docker-fields textarea{width:100%;min-height:90px;resize:vertical;font-family:monospace;font-size:11px;background:var(--bg);color:var(--text);border:1px solid var(--line);border-radius:8px;padding:12px}
 .docker-check{display:flex;align-items:center;gap:10px;margin:18px 0}
-.docker-check input{width:18px;height:18px;accent-color:var(--accent)}
+.docker-check input{appearance:none;display:grid;place-content:center;flex:0 0 18px;width:18px;height:18px;margin:0;border:1px solid var(--subtle);border-radius:5px;background:var(--bg);accent-color:var(--accent)}
+.docker-check input:checked{background:var(--accent);border-color:var(--accent)}
+.docker-check input:checked::after{content:'';width:8px;height:4px;border-left:2px solid var(--bg);border-bottom:2px solid var(--bg);transform:rotate(-45deg) translateY(-1px)}
+.docker-settings .docker-check{margin:0;font-size:12px;color:var(--muted);line-height:1.6}
+.integration-catalog-tabs{padding:0 24px 18px;margin:0;border-bottom:0;display:flex;gap:8px;flex-wrap:wrap}
+.integration-catalog-tabs button{display:inline-flex;align-items:center;gap:8px}
 .docker-host-heading{display:flex;align-items:center;justify-content:space-between;gap:12px;margin-top:20px}
 .docker-summary{display:grid;grid-template-columns:repeat(auto-fit,minmax(100px,1fr));gap:12px;margin:20px 0}
 .docker-summary>div{padding:16px;border:1px solid var(--line);border-radius:10px;background:var(--raised)}

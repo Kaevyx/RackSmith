@@ -55,6 +55,8 @@ If using the service account, assign that account ownership of the credential di
 
 The agent does not install or alter Docker daemon configuration. Removing its service and private files disables access without changing Docker resources. Its socket access is privileged even though its HTTP interface is restricted; keep the agent and host patched. Resource limits: eight concurrent Engine requests, 15-second upstream timeout, 8 MB response limit, no request bodies. Engine inspection sent through the agent excludes environment variables, commands, host configuration and health-check output.
 
+If port 9443 is already occupied (for example by Portainer), choose another agent port with `--port 9444` and use that port in RackSmith's Docker API endpoint. The inventory Console URL and the agent API URL are separate settings.
+
 ## Configure RackSmith
 
 1. Add a **Service**, select **Docker**, and save its console link/name.
