@@ -1,6 +1,6 @@
 # Running RackSmith with Docker
 
-This branch contains the **unreleased 1.2.0 candidate**. Its version tag is not yet available in the registry. Build the reviewed feature commit and select the local image explicitly with `--local-image`; the commands below describe versioned release operation after publication. The guided Linux installer now provisions local Docker monitoring automatically. See [agent setup, upgrades, trust and recovery](DOCKER-INTEGRATION.md); manual Compose/remote hosts retain their own setup steps.
+RackSmith **1.2.0** is the stable version used by these instructions. The guided Linux installer now provisions local Docker monitoring automatically. See [agent setup, upgrades, trust and recovery](DOCKER-INTEGRATION.md); manual Compose/remote hosts retain their own setup steps.
 
 Repository: https://github.com/Kaevyx/RackSmith
 
@@ -85,7 +85,7 @@ For a private CA, mount a PEM bundle read-only and set `NODE_EXTRA_CA_CERTS=/run
 
 ## Image selection and updates
 
-The branch default targets unreleased candidate `1.2.0`. `:latest` follows published stable releases and can change when pulled; `:edge` follows development. A published version selects a release, `:sha-…` selects a commit build, and `@sha256:…` pins an immutable digest. Use an explicitly built local image and `--local-image` for this candidate. Updates never select a new application version automatically.
+The installer defaults to stable `1.2.0`. `:latest` follows published stable releases and can change when pulled; `:edge` follows development. A published version selects a release, `:sha-…` selects a commit build, and `@sha256:…` pins an immutable digest. Use an explicitly built local image and `--local-image` only for local development or candidate testing. Updates never select a new application version automatically.
 
 For managed Linux installations:
 

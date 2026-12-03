@@ -1,6 +1,6 @@
 ## Quick Installation
 
-This feature branch targets the **unreleased 1.2.0 candidate**. Do not pull its version tag until a release is approved/published. Build a reviewed feature commit and use its explicit image with `--local-image` for candidate testing. See [automatic Docker agent installation, upgrades and recovery](DOCKER-INTEGRATION.md). The normal guided installer provisions local Docker monitoring automatically; every inventory platform also has an in-app Setup Guide.
+RackSmith **1.2.0** includes automatic local Docker agent setup. See [automatic Docker agent installation, upgrades and recovery](DOCKER-INTEGRATION.md). The normal guided installer provisions local Docker monitoring automatically; every inventory platform also has an in-app Setup Guide.
 
 With Docker installed:
 
@@ -81,7 +81,7 @@ In advanced mode, choose **local**, **lan** or **proxy** when prompted:
 
 The installer generates strong credentials, writes `/opt/racksmith/.env.docker` with mode `600`, validates it, checks the host port, selects the image and waits for database/app readiness. PostgreSQL has **no published host port**. Bundled PostgreSQL monitoring and, on supported guided Linux installs, local Docker monitoring are registered automatically. Other integrations require their own setup.
 
-The branch default targets candidate `1.2.0`, which has not been published. Explicitly select a reviewed local candidate using `--image ghcr.io/kaevyx/racksmith:sha-COMMIT --local-image`, or select an actually published version/digest. See [image selection](DOCKER.md#image-selection-and-updates).
+The installer defaults to stable `1.2.0`. Select another published image with `--image ghcr.io/kaevyx/racksmith:VERSION`, or use an immutable digest. `--local-image` is available for explicitly built local images. See [image selection](DOCKER.md#image-selection-and-updates).
 
 Rerunning installation preserves the original URL, credentials and volumes, and keeps the image unless `--image` explicitly selects another one. A failed startup retains configuration so it can be resumed. If containers/volumes already exist without their original environment file, installation refuses to invent replacement passwords. Restore the original file first.
 

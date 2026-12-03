@@ -1,6 +1,6 @@
 # Automatic Docker Agent and Setup Guides: Review Report
 
-This is an **unreleased 1.2.0 candidate**, developed on `feat/automatic-docker-agent-and-guides`. No live deployment, main merge, release/tag or registry publication is included.
+This report records pre-release validation of **1.2.0**, developed on `feat/automatic-docker-agent-and-guides`. Candidate references below describe that testing stage. Publication was subsequently authorized; live-server deployment remains separate.
 
 ## Root cause
 
@@ -62,7 +62,7 @@ The runner creates its own uniquely named privileged **test host**, mounts no ho
 - A systemd host-container restart was tested, **not a physical/VM kernel reboot**, a real Docker package upgrade, every firewall policy or ARM64 hardware. A complete mobile screenshot was not obtained. These are not represented as passed production-host tests.
 - No live Proxmox, UniFi, TrueNAS, NPM or DNS credentials were changed or retested as part of adding guides.
 - Host agent/CA credentials are outside the app-data backup; include their documented paths in secure host backups. After an older app-database restore, explicitly reconnect the current host identity. The automatic Docker inventory entry initially uses its protected API address; use Docker Monitoring or configure a separate web-console URL.
-- The registry tag `1.2.0` is not published. Candidate upgrades must build/select a local image explicitly until a release is approved. Database migrations are not automatically reversed by an image rollback; keep the matching full backup.
+- Pre-release tests used explicitly built local images. Stable installations can use the published `1.2.0` image after the release workflow succeeds. Database migrations are not automatically reversed by an image rollback; keep the matching full backup.
 
 ## Safe existing-install upgrade procedure
 

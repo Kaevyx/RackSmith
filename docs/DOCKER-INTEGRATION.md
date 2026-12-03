@@ -13,9 +13,9 @@ Choose either:
 
 For local Docker, the agent runs beside RackSmith on the same Linux machine; RackSmith connects using a private host address or DNS name. `localhost` is deliberately rejected as a remote integration target. Docker Desktop users can run the agent in a separate container with access to Desktop's Linux Engine socket. Remote hosts use the same architecture over a trusted private network or VPN, with HTTPS still enabled.
 
-## Automatic local installation (unreleased 1.2.0 candidate)
+## Automatic local installation (1.2.0+)
 
-The guided Linux installer provisions the existing restricted agent after the app becomes healthy: HTTPS, tokens, systemd, automatic inventory registration and a real initial snapshot. Older published installers do not provision the agent. Do not pull an unpublished registry tag: build the reviewed feature commit and select its explicit image with `--local-image`.
+The guided Linux installer provisions the existing restricted agent after the app becomes healthy: HTTPS, tokens, systemd, automatic inventory registration and a real initial snapshot. Older published installers do not provision the agent. Use the normal installer for the stable image, or select an explicitly built local image with `--local-image` when testing development builds.
 
 Requirements: running rootful Docker Engine, Compose V2, Linux/systemd, Python 3.10+ and OpenSSL (installed through apt if missing on Debian/Ubuntu). The Docker installer still needs Docker to run RackSmith itself; the agent helper skips when no Engine exists. Native LXC, Windows/macOS, rootless Docker and custom host/external-network deployments retain manual/remote setup.
 

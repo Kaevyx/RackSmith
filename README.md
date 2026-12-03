@@ -5,7 +5,7 @@ A self-hosted dashboard for the servers and services in your homelab. Built with
 ## Features
 
 - In-app Setup Guides for every server/service platform, including endpoint-only instructions for custom entries.
-- Unreleased 1.2.0 candidate: automatic local restricted Docker agent installation, verified HTTPS, encrypted registration and host lifecycle controls. See [Docker setup](docs/DOCKER-INTEGRATION.md) before using a candidate build.
+- Automatic local restricted Docker agent installation, verified HTTPS, encrypted registration and host lifecycle controls. See [Docker setup](docs/DOCKER-INTEGRATION.md).
 
 - Server/service inventory, clickable monitoring views and a movable Overview dashboard.
 - Complete saved-inventory JSON export, searchable import preview, repeat-import matching and optional workspace/layout restoration.
