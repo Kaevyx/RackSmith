@@ -1,3 +1,4 @@
+import {activityUser} from '../lib/activity-user.mjs';
 import assert from 'node:assert/strict';
 import {appendActivity,ensureActivitySchema} from '../lib/activity-log.mjs';
 const calls=[],pool={query:async(sql,args)=>{calls.push({sql,args});return {rows:[]}}};
@@ -22,3 +23,10 @@ access=true;storageFailed=true;const originalError=console.error;console.error=(
 try{assert.equal((await module.auditAction('Workspace','Update Workspace',async()=>new Response(null,{status:200}))(new Request('http://localhost',{method:'PATCH'}))).status,200)}finally{console.error=originalError}
 delete globalThis.__auditFixture;
 console.log('Activity log: retention, idempotent host ingestion, safe metadata, accepted/failed actions and original request preservation passed.');
+
+assert.equal(activityUser({actor:'Administrator',user_name:'Saved Name'},'Current Name'),'Saved Name');
+assert.equal(activityUser({actor:'Administrator'},'Current Name'),'Current Name');
+assert.equal(activityUser({actor:'Administrator'},''),'User');
+assert.equal(activityUser({actor:'System'},'Current Name'),'System');
+assert.equal(activityUser({actor:'Unauthenticated'},'Current Name'),'Unauthenticated');
+console.log('Activity user labels: saved display name, legacy profile fallback and system identities passed.');

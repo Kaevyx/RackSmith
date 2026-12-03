@@ -20,9 +20,10 @@ export async function GET(request:Request){
    hostConnected=true;
   }catch{}
   await pool.query("DELETE FROM activity_log WHERE occurred_at<NOW()-INTERVAL '90 days'");
+  const displayName=(await pool.query('SELECT display_name FROM workspace WHERE id=1')).rows[0]?.display_name?.trim()||'User';
   const params=new URL(request.url).searchParams,status=params.get('status')||'all',actor=params.get('actor')||'all',search=(params.get('search')||'').slice(0,100),before=params.get('before');
   if(!['all','success','failed','accepted'].includes(status)||!['all','System','Administrator','Unauthenticated'].includes(actor)||before&&!/^\d+$/.test(before))return Response.json({error:'Invalid activity filter.'},{status:400});
   const rows=(await pool.query(`SELECT * FROM activity_log WHERE ($1='all' OR status=$1) AND ($2='all' OR actor=$2) AND (action ILIKE $3 OR category ILIKE $3) AND ($4::bigint IS NULL OR (occurred_at,id)<(SELECT occurred_at,id FROM activity_log WHERE id=$4)) ORDER BY occurred_at DESC,id DESC LIMIT 101`,[status,actor,'%'+search+'%',before])).rows;
-  return Response.json({events:rows.slice(0,100),next:rows.length>100?rows[99].id:null,hostConnected,retentionDays:90},{headers:{'Cache-Control':'no-store'}});
+  return Response.json({events:rows.slice(0,100),next:rows.length>100?rows[99].id:null,hostConnected,displayName,retentionDays:90},{headers:{'Cache-Control':'no-store'}});
  }catch{return Response.json({error:'Activity Log is unavailable. Check the database connection.'},{status:503})}
 }
