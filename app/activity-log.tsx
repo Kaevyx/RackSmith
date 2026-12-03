@@ -3,7 +3,7 @@ import {useEffect,useRef,useState} from 'react';
 import {Activity,RefreshCw,X} from 'lucide-react';
 import {activityUser} from '@/lib/activity-user.mjs';
 import {useDateFormats} from './display-preferences';
-type Event={id:string;occurred_at:string;actor:string;user_name?:string|null;category:string;action:string;status:string;details:Record<string,unknown>};
+type Event={id:string;occurred_at:string;actor:string;user_name?:string|null;event_key?:string|null;category:string;action:string;status:string;details:Record<string,unknown>};
 const label=(value:string)=>value.replace(/([a-z])([A-Z])/g,'$1 $2').replace(/^./,x=>x.toUpperCase());
 export default function ActivityLog(){
  const {UK_DATE_TIME}=useDateFormats(),dialog=useRef<HTMLDialogElement>(null);

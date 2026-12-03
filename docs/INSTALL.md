@@ -5,10 +5,12 @@ RackSmith **1.2.0** includes automatic local Docker agent setup. See [automatic 
 With Docker installed:
 
 ```sh
-curl -fsSL https://raw.githubusercontent.com/Kaevyx/RackSmith/main/install.sh | sudo bash
+curl -fsSL https://raw.githubusercontent.com/Kaevyx/RackSmith/main/install.sh | sudo bash -s -- --simple --latest
 ```
 
 `--simple` is the default: LAN access, detected host address and port 3000. No networking questions. The final terminal banner shows the URL and temporary password. `--advanced` asks for access mode, port and browser URL; it also works when piping the installer. Explicit `--mode`, `--url`, `--port`, `--bind` and `--timezone` options remain available. If address detection is ambiguous, supply `--url` or use advanced mode. Existing installations retain their configuration.
+
+Fresh installs resolve GitHub’s latest published stable release and save its exact image version. `--latest` also upgrades an existing installation while preserving its credentials, URL and volumes. Without `--latest` or `--image`, rerunning the installer preserves the existing image. `--image` pins a specific version/digest and cannot be combined with `--latest`. If release lookup fails, installation stops with an error rather than selecting an old version. The selected image is printed before a fresh installation starts.
 
 Full removal, including all RackSmith data and backups, without an archive:
 
@@ -19,7 +21,7 @@ cd ~ && sudo racksmith uninstall --all --remove-docker-agent
 Advanced installation:
 
 ```sh
-curl -fsSL https://raw.githubusercontent.com/Kaevyx/RackSmith/main/install.sh | sudo bash -s -- --advanced
+curl -fsSL https://raw.githubusercontent.com/Kaevyx/RackSmith/main/install.sh | sudo bash -s -- --advanced --latest
 ```
 
 Remove containers while retaining data, settings and backups:

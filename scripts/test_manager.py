@@ -20,11 +20,12 @@ class ManagerTests(unittest.TestCase):
     def test_terminal_activity_persists_without_credentials(self):
         with tempfile.TemporaryDirectory() as folder:
             host=self.create(folder)
-            host.job={'id':'fixture-job','action':'backup','status':'failed','source':'scheduled','message':'Safe failure','currentPassword':'never-log-this','newPassword':'nor-this'}
+            host.job={'id':'fixture-job','userName':'Original Display Name','action':'backup','status':'failed','source':'scheduled','message':'Safe failure','currentPassword':'never-log-this','newPassword':'nor-this'}
             host.save();host.save()
             history=json.loads(host.activity_file.read_text())
             self.assertEqual(len(history),1)
             self.assertEqual(history[0]['source'],'scheduled')
+            self.assertEqual(history[0]['userName'],'Original Display Name')
             self.assertEqual(history[0]['status'],'failed')
             self.assertNotIn('never-log-this',json.dumps(history))
             self.assertNotIn('nor-this',json.dumps(history))
@@ -51,8 +52,8 @@ class ManagerTests(unittest.TestCase):
                 with self.assertRaises(rs.DeploymentError):host.submit({'action':'docker-agent','operation':operation,'currentPassword':'b'*32})
             with self.assertRaises(rs.DeploymentError):host.submit({'action':'docker-agent','operation':'install','currentPassword':'wrong'})
             with patch.object(threading.Thread,'start'):
-                result=host.submit({'action':'docker-agent','operation':'test','currentPassword':'b'*32})
-            self.assertEqual(result['action'],'docker-agent');self.assertNotIn('b'*32,host.status_file.read_text())
+                result=host.submit({'action':'docker-agent','operation':'test','currentPassword':'b'*32,'userDisplayName':'Original Name'})
+            self.assertEqual(result['userName'],'Original Name');self.assertEqual(result['action'],'docker-agent');self.assertNotIn('b'*32,host.status_file.read_text())
     def create(self,folder):
         rs.atomic_write(Path(folder)/'.env.docker',rs.config_bytes(settings()))
         with patch.object(os,'chown'):

@@ -27,7 +27,7 @@ A self-hosted dashboard for the servers and services in your homelab. Built with
 On a Linux server with Docker installed, use the simple installer:
 
 ```sh
-curl -fsSL https://raw.githubusercontent.com/Kaevyx/RackSmith/main/install.sh | sudo bash
+curl -fsSL https://raw.githubusercontent.com/Kaevyx/RackSmith/main/install.sh | sudo bash -s -- --simple --latest
 ```
 
 Simple mode detects your LAN address and uses port 3000, with no networking questions. The final completion banner displays your browser URL and temporary administrator password directly in the terminal. First sign-in guides you through choosing your own password. Existing configuration and data are preserved on reruns. Credentials are omitted from redirected installer output.
@@ -35,8 +35,10 @@ Simple mode detects your LAN address and uses port 3000, with no networking ques
 For local-only access, a reverse proxy or a custom port, use advanced mode:
 
 ```sh
-curl -fsSL https://raw.githubusercontent.com/Kaevyx/RackSmith/main/install.sh | sudo bash -s -- --advanced
+curl -fsSL https://raw.githubusercontent.com/Kaevyx/RackSmith/main/install.sh | sudo bash -s -- --advanced --latest
 ```
+
+Fresh installs resolve GitHub’s latest published stable release and save its exact image version. `--latest` also upgrades an existing installation while preserving its credentials, URL and volumes. Without `--latest` or `--image`, rerunning the installer preserves the existing image. `--image` pins a specific version/digest and cannot be combined with `--latest`. If release lookup fails, installation stops with an error rather than selecting an old version. The selected image is printed before a fresh installation starts.
 
 You can also explicitly request simple mode with `sudo bash -s -- --simple`. You can also download and review the script before running it. Keep LAN access on a trusted network; use HTTPS or a VPN for remote access.
 

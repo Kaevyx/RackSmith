@@ -16,6 +16,34 @@ def settings(**changes):
 
 
 class DeploymentTests(unittest.TestCase):
+    def test_latest_release_is_resolved_without_stale_fallback(self):
+        for payload,valid in [({'tag_name':'v9.8.7'},True),({'tag_name':'v9.8.7','prerelease':True},False),({'tag_name':'v9.8.7','draft':True},False),({'tag_name':'latest'},False)]:
+            with patch.object(rs.urllib.request,'urlopen') as remote:
+                remote.return_value.__enter__.return_value.read.return_value=json.dumps(payload).encode()
+                if valid:self.assertEqual(rs.latest_stable_image(),'ghcr.io/kaevyx/racksmith:9.8.7')
+                else:
+                    with self.assertRaises(rs.DeploymentError):rs.latest_stable_image()
+        with patch.object(rs.urllib.request,'urlopen',side_effect=OSError('offline')):
+            with self.assertRaisesRegex(rs.DeploymentError,'No older image'):rs.latest_stable_image()
+
+    def test_fresh_install_pins_resolved_release_and_explicit_image_wins(self):
+        for image in (None,'ghcr.io/kaevyx/racksmith:7.6.5'):
+            with tempfile.TemporaryDirectory() as folder:
+                deployment=rs.Deployment(folder)
+                args=argparse.Namespace(mode='local',port='3000',url='http://localhost:3000',bind=None,image=image,timezone='UTC')
+                with patch.object(rs,'latest_stable_image',return_value='ghcr.io/kaevyx/racksmith:9.8.7') as latest,patch.object(rs,'run',return_value=subprocess.CompletedProcess([],0,b'',b'')),patch.object(rs.socket,'socket'),patch.object(deployment,'dc'),patch.object(deployment,'healthy'),contextlib.redirect_stdout(io.StringIO()):
+                    deployment.install(args)
+                self.assertEqual(rs.read_config(deployment.env)['APP_IMAGE'],image or 'ghcr.io/kaevyx/racksmith:9.8.7')
+                self.assertEqual(latest.call_count,0 if image else 1)
+
+    def test_latest_upgrades_existing_without_replacing_configuration(self):
+        with tempfile.TemporaryDirectory() as folder:
+            deployment=rs.Deployment(folder);deployment.values=settings();rs.atomic_write(deployment.env,rs.config_bytes(settings()))
+            with patch.object(rs,'latest_stable_image',return_value='ghcr.io/kaevyx/racksmith:9.8.7'),patch.object(deployment,'require'),patch.object(deployment,'update') as update,contextlib.redirect_stdout(io.StringIO()):
+                deployment.install(argparse.Namespace(latest=True))
+                update.assert_called_once_with('ghcr.io/kaevyx/racksmith:9.8.7',local_image=False,agent_setup=False)
+            self.assertEqual(rs.read_config(deployment.env),settings())
+
     def test_uninstall_cannot_remove_another_installations_agent_tombstone(self):
         import json,docker_agent_install as agent
         from types import SimpleNamespace
@@ -239,7 +267,7 @@ class DeploymentTests(unittest.TestCase):
         with tempfile.TemporaryDirectory() as folder, patch.object(rs,'local_addresses',return_value=[]):
             deployment=rs.Deployment(folder)
             empty=subprocess.CompletedProcess([],0,b'',b'')
-            with patch.object(rs,'run',return_value=empty), patch.object(rs.socket,'socket') as sock:
+            with patch.object(rs,'latest_stable_image',return_value=rs.DEFAULT_IMAGE),patch.object(rs,'run',return_value=empty), patch.object(rs.socket,'socket') as sock:
                 sock.return_value.__enter__.return_value.bind.side_effect=OSError('port in use')
                 with self.assertRaisesRegex(rs.DeploymentError,'port is unavailable'):
                     deployment.install(args)

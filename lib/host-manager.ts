@@ -9,6 +9,7 @@ export async function managerRequest(path:'/activity'|'/docker-agent'|'/status'|
  const directory=process.env.RACKSMITH_MANAGEMENT_DIR||'/run/racksmith-management';
  const token=(await readFile(`${directory}/token`,'utf8')).trim();
  if(!/^[a-f0-9]{64}$/.test(token))throw Error('Host management is unavailable.');
+ if(path==='/jobs'&&body&&typeof body==='object'){let userDisplayName:string|null=null;try{const {db}=await import('./db');const profile=(await(await db()).query('SELECT display_name FROM workspace WHERE id=1')).rows[0]?.display_name;if(typeof profile==='string')userDisplayName=profile.trim().slice(0,100)||null}catch{}body={...body,userDisplayName};}
  return new Promise((resolve,reject)=>{
   const payload=body===undefined?undefined:JSON.stringify(body);
   const request=http.request({socketPath:`${directory}/manager.sock`,path,method:payload?'POST':'GET',headers:{Authorization:`Bearer ${token}`,...(payload?{'Content-Type':'application/json','Content-Length':Buffer.byteLength(payload)}:{})}},response=>{

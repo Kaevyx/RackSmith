@@ -168,7 +168,7 @@ class Manager:
     def save(self):
         rs.atomic_write(self.status_file,json.dumps(self.job).encode())
         if self.job and self.job.get('status') in ('completed','failed'):
-            event={key:self.job.get(key) for key in ('id','action','status','startedAt','completedAt','message','source','backupKind','backupIds','targetVersion','failedStage')}
+            event={key:self.job.get(key) for key in ('id','action','status','startedAt','completedAt','message','source','backupKind','backupIds','targetVersion','failedStage','userName')}
             self.activity=([event]+[x for x in self.activity if x['id']!=event['id']])[:1000]
             rs.atomic_write(self.activity_file,json.dumps(self.activity).encode())
 
@@ -278,6 +278,8 @@ class Manager:
                     raise rs.DeploymentError('Choose a different password.')
             self.attempts=0
             self.job={'id':secrets.token_hex(16),'action':data['action'],'status':'queued','stage':'queued','message':'Operation queued.','targetVersion':data.get('version'),'startedAt':datetime.datetime.now(datetime.timezone.utc).isoformat()}
+            name=data.get('userDisplayName')
+            self.job['userName']=name.strip()[:100] if not scheduled and isinstance(name,str) and name.strip() else None
             if data['action']=='backup':self.job.update(backupKind=data.get('backupKind','installation'),source='scheduled' if scheduled else 'manual',backupIds=[])
             self.save()
             # Passwords live only in this worker's memory until written atomically to the host env.

@@ -1,6 +1,6 @@
 # Running RackSmith with Docker
 
-RackSmith **1.2.0** is the stable version used by these instructions. The guided Linux installer now provisions local Docker monitoring automatically. See [agent setup, upgrades, trust and recovery](DOCKER-INTEGRATION.md); manual Compose/remote hosts retain their own setup steps.
+The installer selects the latest published stable release. The guided Linux installer now provisions local Docker monitoring automatically. See [agent setup, upgrades, trust and recovery](DOCKER-INTEGRATION.md); manual Compose/remote hosts retain their own setup steps.
 
 Repository: https://github.com/Kaevyx/RackSmith
 
@@ -18,11 +18,12 @@ Download `compose.docker.yaml` from the repository into an empty folder. Generat
 
 ```sh
 umask 077
-test ! -e .env.docker && docker run --rm ghcr.io/kaevyx/racksmith:1.2.0 generate-config > .env.docker
+docker pull ghcr.io/kaevyx/racksmith:latest
+test ! -e .env.docker && docker run --rm ghcr.io/kaevyx/racksmith:latest generate-config > .env.docker
 docker compose --env-file .env.docker -f compose.docker.yaml up -d
 ```
 
-Open http://localhost:3000. The generated `APP_PASSWORD` in `.env.docker` is your sign-in password. Keep that file private. On PowerShell, use `if (!(Test-Path .env.docker)) { docker run --rm ghcr.io/kaevyx/racksmith:1.2.0 generate-config | Set-Content -Encoding ascii .env.docker }`; protect it with your account’s filesystem permissions. Do not run the generate command over an existing configuration file: it replaces the generated passwords. The generated database password is hex, so it can safely appear in a PostgreSQL URL. If you choose your own database password, URL-encode reserved characters in the app's connection string.
+Open http://localhost:3000. The generated `APP_PASSWORD` in `.env.docker` is your sign-in password. Keep that file private. On PowerShell, use `if (!(Test-Path .env.docker)) { docker pull ghcr.io/kaevyx/racksmith:latest; if ($LASTEXITCODE -ne 0) { throw "Image pull failed" }; docker run --rm ghcr.io/kaevyx/racksmith:latest generate-config | Set-Content -Encoding ascii .env.docker }`; protect it with your account’s filesystem permissions. Do not run the generate command over an existing configuration file: it replaces the generated passwords. The generated database password is hex, so it can safely appear in a PostgreSQL URL. If you choose your own database password, URL-encode reserved characters in the app's connection string.
 
 The default port binding is loopback-only. For access from other devices on a trusted LAN/VPN, edit `.env.docker`:
 
@@ -85,7 +86,7 @@ For a private CA, mount a PEM bundle read-only and set `NODE_EXTRA_CA_CERTS=/run
 
 ## Image selection and updates
 
-The installer defaults to stable `1.2.0`. `:latest` follows published stable releases and can change when pulled; `:edge` follows development. A published version selects a release, `:sha-…` selects a commit build, and `@sha256:…` pins an immutable digest. Use an explicitly built local image and `--local-image` only for local development or candidate testing. Updates never select a new application version automatically.
+Fresh installations resolve GitHub’s latest stable release and pin the resulting version. Use `--latest` to select that release on an existing installation as well. Generated manual configuration uses the version of the image that generated it. `:latest` follows published stable releases and can change when pulled; `:edge` follows development. A published version selects a release, `:sha-…` selects a commit build, and `@sha256:…` pins an immutable digest. Use an explicitly built local image and `--local-image` only for local development or candidate testing. Existing installer reruns retain their image unless `--latest` or `--image` is supplied.
 
 For managed Linux installations:
 

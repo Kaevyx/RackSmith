@@ -60,6 +60,7 @@ with tempfile.TemporaryDirectory(prefix='racksmith-backup-check-') as parent:
         assert request('/api/backups','POST',{'action':'delete','id':identifier})[0]==409
         assert request('/api/system/management','POST',{'action':'backup','currentPassword':'wrong'})[0]==403
         deployment.dc('exec','-T','app','node','-e',"require('fs').writeFileSync('/data/backup-stream-fixture',require('crypto').randomBytes(2*1024*1024))")
+        workspace=request('/api/workspace')[1];workspace['displayName']='Original Initiator';assert request('/api/workspace','PATCH',workspace)[0]==200
         status,accepted=request('/api/system/management','POST',{'action':'backup','currentPassword':password});assert status==202
         completed=False
         for attempt in range(100):
@@ -76,8 +77,11 @@ with tempfile.TemporaryDirectory(prefix='racksmith-backup-check-') as parent:
         assert full['run']['source']=='manual' and full['metadata']['status']=='completed'
         assert len(full['files'])==6
         assert request('/api/activity',authenticated=False)[0]==401
+        workspace['displayName']='Later Profile';assert request('/api/workspace','PATCH',workspace)[0]==200
         activity=request('/api/activity')[1]
-        assert any(event['action']=='Backup Run' and event['status']=='success' for event in activity['events'])
+        backup_event=next(event for event in activity['events'] if event['action']=='Backup Run' and event['status']=='success')
+        assert backup_event['user_name']=='Original Initiator',backup_event
+        assert backup_event['details']['userNameRecorded'] is True
         assert password not in json.dumps(activity)
         assert password not in json.dumps(listing) and values['POSTGRES_PASSWORD'] not in json.dumps(listing)
         with browser.open(base+'/api/backups?id='+full['id'],timeout=30) as response:

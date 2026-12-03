@@ -30,3 +30,5 @@ assert.equal(activityUser({actor:'Administrator'},''),'User');
 assert.equal(activityUser({actor:'System'},'Current Name'),'System');
 assert.equal(activityUser({actor:'Unauthenticated'},'Current Name'),'Unauthenticated');
 console.log('Activity user labels: saved display name, legacy profile fallback and system identities passed.');
+
+assert.equal(activityUser({actor:'Administrator',event_key:'host:old'},'Current Name'),'User (Name Not Recorded)');

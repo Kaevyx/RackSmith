@@ -11,5 +11,7 @@ try{
  assert.equal((await client.query('SELECT details FROM activity_log')).rows[0].details.source,'scheduled');
  await appendActivity(client,{...event,key:'expired',at:'2000-01-01T00:00:00Z'});assert.equal((await client.query('SELECT count(*)::int n FROM activity_log')).rows[0].n,1);
  await appendActivity(client,{...event,key:'user',actor:'Administrator'});await client.query("UPDATE workspace SET display_name='Renamed Profile'");assert.equal((await client.query("SELECT user_name FROM activity_log WHERE event_key='user'")).rows[0].user_name,'Test Display Name');
+ await appendActivity(client,{...event,key:'host:recorded',actor:'Administrator',userName:'Original Initiator',details:{userNameRecorded:true}});await client.query("UPDATE workspace SET display_name='Later Profile'");assert.equal((await client.query("SELECT user_name FROM activity_log WHERE event_key='host:recorded'")).rows[0].user_name,'Original Initiator');
+ await appendActivity(client,{...event,key:'host:unknown',actor:'Administrator',userName:null,details:{userNameRecorded:false}});assert.equal((await client.query("SELECT user_name FROM activity_log WHERE event_key='host:unknown'")).rows[0].user_name,null);
  console.log('Real PostgreSQL activity tests passed: schema creation, JSON metadata, deduplication and retention.');
 }finally{await client.query('ROLLBACK');client.release();await pool.end()}

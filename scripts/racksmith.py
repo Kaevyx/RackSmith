@@ -19,9 +19,10 @@ import io
 import tempfile
 import time
 from urllib.parse import urlsplit
+import urllib.request
 from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 
-DEFAULT_IMAGE = 'ghcr.io/kaevyx/racksmith:1.2.0'
+DEFAULT_IMAGE = 'ghcr.io/kaevyx/racksmith:latest'
 INSTALLATION_METADATA=Path('/usr/local/lib/racksmith/installation.json')
 MANAGER_UNIT=Path('/etc/systemd/system/racksmith-manager.service')
 CLI_WRAPPER=Path('/usr/local/bin/racksmith')
@@ -30,6 +31,18 @@ KEYS = {'APP_IMAGE', 'POSTGRES_PASSWORD', 'APP_PASSWORD', 'PUBLIC_URL', 'BIND_AD
 
 class DeploymentError(Exception):
     pass
+
+
+def latest_stable_image():
+    request=urllib.request.Request('https://api.github.com/repos/Kaevyx/RackSmith/releases/latest',headers={'Accept':'application/vnd.github+json','User-Agent':'RackSmith-Installer'})
+    try:
+        with urllib.request.urlopen(request,timeout=15) as response:
+            data=json.loads(response.read(1024*1024))
+        tag=data.get('tag_name','')
+        if data.get('draft') or data.get('prerelease') or not re.fullmatch(r'v[0-9]+\.[0-9]+\.[0-9]+',tag):raise ValueError()
+        return 'ghcr.io/kaevyx/racksmith:'+tag[1:]
+    except Exception:
+        raise DeploymentError('Could not resolve the latest stable release from GitHub. No older image was selected. Check internet access or choose an explicit --image ghcr.io/kaevyx/racksmith:VERSION.') from None
 
 
 def validate(values):
@@ -290,11 +303,13 @@ class Deployment:
 
     def install(self, args):
         if self.values:
-            print('Existing configuration found; preserving passwords, URL, image and volumes.')
+            print('Existing configuration found; preserving passwords, URL and volumes. The image is retained unless --latest or --image is supplied.')
             if not self.compose.exists():
                 atomic_write(self.compose, self.template().read_bytes(), exclusive=True)
             self.require()
-            if getattr(args,'image',None) and args.image!=self.values['APP_IMAGE']:self.update(args.image,local_image=getattr(args,'local_image',False),agent_setup=False)
+            image=latest_stable_image() if getattr(args,'latest',False) else getattr(args,'image',None)
+            if image:print('Selected application image: '+image)
+            if image and image!=self.values['APP_IMAGE']:self.update(image,local_image=getattr(args,'local_image',False),agent_setup=False)
             else:self.healthy()
             return
         if self.compose.exists():
@@ -306,7 +321,8 @@ class Deployment:
         port, url, bind = install_options(args)
         if bind == '0.0.0.0':
             print('LAN binding exposes port ' + port + ' on every IPv4 interface. Restrict access with your network firewall; use HTTPS/VPN for untrusted networks.')
-        values = validate(dict(APP_IMAGE=args.image or DEFAULT_IMAGE, POSTGRES_PASSWORD=secrets.token_hex(24), APP_PASSWORD=secrets.token_urlsafe(32), PUBLIC_URL=url.rstrip('/'), BIND_ADDRESS=bind, APP_PORT=port, TZ=args.timezone or 'UTC'))
+        values = validate(dict(APP_IMAGE=args.image or latest_stable_image(), POSTGRES_PASSWORD=secrets.token_hex(24), APP_PASSWORD=secrets.token_urlsafe(32), PUBLIC_URL=url.rstrip('/'), BIND_ADDRESS=bind, APP_PORT=port, TZ=args.timezone or 'UTC'))
+        print('Selected application image: '+values['APP_IMAGE'])
         with socket.socket() as listener:
             try:
                 listener.bind((bind, int(port)))
@@ -584,8 +600,11 @@ def main(argv=None):
     install = commands.add_parser('install')
     install.add_argument('--directory', default=argparse.SUPPRESS)
     install.add_argument('--project', default=argparse.SUPPRESS)
-    for flag in ('mode', 'url', 'bind', 'port', 'timezone', 'image'):
+    for flag in ('mode', 'url', 'bind', 'port', 'timezone'):
         install.add_argument('--' + flag)
+    images = install.add_mutually_exclusive_group()
+    images.add_argument('--image',help='Install an explicit official image tag or digest.')
+    images.add_argument('--latest',action='store_true',help='Resolve and install the latest stable release, including on an existing installation.')
     modes = install.add_mutually_exclusive_group()
     modes.add_argument('--simple', action='store_true', help='Automatic LAN installation (default).')
     modes.add_argument('--advanced', action='store_true', help='Choose access mode, port and browser URL.')

@@ -6,7 +6,9 @@ import {initialiseSetup} from '../lib/admin-credentials.mjs';
 import {Pool} from 'pg';
 import {isBundledPostgres,provisionBundledPostgres} from '../lib/bundled-postgres.mjs';
 if(process.argv[2]==='generate-config'){
- console.log(['# Generated private configuration. Do not commit this file.','APP_IMAGE=ghcr.io/kaevyx/racksmith:1.2.0',`POSTGRES_PASSWORD=${randomBytes(24).toString('hex')}`,`APP_PASSWORD=${randomBytes(24).toString('base64url')}`,'PUBLIC_URL=http://localhost:3000','BIND_ADDRESS=127.0.0.1','APP_PORT=3000','TZ=UTC'].join('\n'));process.exit(0);
+ const version=JSON.parse(await readFile(new URL('../package.json',import.meta.url),'utf8')).version;
+ if(!/^\d+\.\d+\.\d+$/.test(version))throw Error('Stable application version required for generated configuration.');
+ console.log(['# Generated private configuration. Do not commit this file.',`APP_IMAGE=ghcr.io/kaevyx/racksmith:${version}`,`POSTGRES_PASSWORD=${randomBytes(24).toString('hex')}`,`APP_PASSWORD=${randomBytes(24).toString('base64url')}`,'PUBLIC_URL=http://localhost:3000','BIND_ADDRESS=127.0.0.1','APP_PORT=3000','TZ=UTC'].join('\n'));process.exit(0);
 }
 if(!process.env.DATABASE_URL){console.error('Set DATABASE_URL or use the supplied Docker Compose configuration.');process.exit(1)}
 if(!process.env.APP_PASSWORD||process.env.APP_PASSWORD.length<16){console.error('Set APP_PASSWORD to at least 16 characters before starting the container.');process.exit(1)}

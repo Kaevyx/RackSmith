@@ -167,3 +167,8 @@ Credentials, request/response bodies, SQL text and backup file contents are neve
 Backup Library provides Details beside Download, with manual/scheduled/update safety triggers, execution timestamps, success/failure, file names and sizes, and inventory counts. Failed runs remain visible without a saved file. Full backup manifests record source and execution status; incomplete/failed manifests are rejected by restore. Older complete manifests remain compatible.
 
 Host completion history and new backup metadata require the matching updated Linux host manager; updating only the application image cannot update the host Python service. Use the approved release installer on the same directory/project once these changes are released. No live deployment or release is performed by the local feature tests.
+
+
+Host activity attribution is captured from the server-side workspace profile when a job is submitted and persisted with the job. Importing host history must not substitute the current profile name. Older host events without recorded initiator data are labelled User (Name Not Recorded); previously inferred names on those events are cleared without deleting the events. Scheduled jobs remain System events.
+
+The Overview Docker widget uses the existing Docker snapshot and action API. It respects host management permission, restricted-agent container labels, connection freshness and current container state. Every state change requires a confirmation dialog. A state change while that dialog is open disables its outdated action. Backend permissions, host/container identity checks, rate limits and auditing still apply.

@@ -15,7 +15,7 @@ export async function GET(request:Request){
     if(known.has('host:'+event.id))continue;
     const action=String(event.action||'operation');
     if(!['backup','password','update','restart','docker-agent'].includes(action))continue;
-    await appendActivity(pool,{key:'host:'+event.id,at:event.completedAt||event.startedAt,actor:event.source==='scheduled'?'System':'Administrator',category:'Host Management',action:action==='backup'?'Backup Run':action==='password'?'Password Change':action==='update'?'Application Update':action==='restart'?'Application Restart':'Docker Agent Operation',status:event.status==='completed'?'success':'failed',details:{source:event.source||'manual',backupKind:event.backupKind||null,backupIds:event.backupIds||[],targetVersion:event.targetVersion||null,startedAt:event.startedAt,completedAt:event.completedAt||null,message:event.message,failedStage:event.failedStage||null}});
+    await appendActivity(pool,{key:'host:'+event.id,at:event.completedAt||event.startedAt,actor:event.source==='scheduled'?'System':'Administrator',userName:typeof event.userName==='string'?event.userName:null,category:'Host Management',action:action==='backup'?'Backup Run':action==='password'?'Password Change':action==='update'?'Application Update':action==='restart'?'Application Restart':'Docker Agent Operation',status:event.status==='completed'?'success':'failed',details:{userNameRecorded:typeof event.userName==='string'&&!!event.userName.trim(),source:event.source||'manual',backupKind:event.backupKind||null,backupIds:event.backupIds||[],targetVersion:event.targetVersion||null,startedAt:event.startedAt,completedAt:event.completedAt||null,message:event.message,failedStage:event.failedStage||null}});
    }
    hostConnected=true;
   }catch{}

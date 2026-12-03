@@ -1,0 +1,15 @@
+import assert from 'node:assert/strict';
+import {dockerControlState} from '../lib/docker-controls.mjs';
+const host={management:true,type:'agent',status:'connected',stale:false};
+const container={state:'running',labels:{'io.racksmith.manage':'true'},error:null};
+assert.deepEqual(dockerControlState(host,container).actions,['stop','restart','pause']);
+assert.deepEqual(dockerControlState(host,{...container,state:'paused'}).actions,['unpause']);
+assert.deepEqual(dockerControlState(host,{...container,state:'exited'}).actions,['start']);
+assert.deepEqual(dockerControlState({...host,management:false},container).actions,[]);
+assert.deepEqual(dockerControlState(host,{...container,labels:{}}).actions,[]);
+assert(dockerControlState({...host,stale:true},container).disabled);
+assert(dockerControlState({...host,status:'disconnected'},container).disabled);
+assert(dockerControlState(host,{...container,error:'Unavailable'}).disabled);
+assert.deepEqual(dockerControlState({...host,type:'engine'},{...container,labels:{}}).actions,['stop','restart','pause']);
+assert.deepEqual(dockerControlState(host,{...container,state:'restarting'}).actions,[]);
+console.log('Dashboard Docker controls: state transitions, host permissions, agent labels, stale/disconnected states and unavailable containers passed.');

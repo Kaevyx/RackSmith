@@ -1,0 +1,4 @@
+import assert from 'node:assert/strict';import {execFileSync} from 'node:child_process';import fs from 'node:fs';import {fileURLToPath} from 'node:url';
+const version=JSON.parse(fs.readFileSync(new URL('../package.json',import.meta.url),'utf8')).version;
+const generate=()=>Object.fromEntries(execFileSync(process.execPath,[fileURLToPath(new URL('../scripts/container-entrypoint.mjs',import.meta.url)),'generate-config'],{encoding:'utf8'}).split(/\r?\n/).filter(x=>x.includes('=')).map(x=>{const at=x.indexOf('=');return [x.slice(0,at),x.slice(at+1)]}));
+const first=generate(),second=generate();assert.equal(first.APP_IMAGE,'ghcr.io/kaevyx/racksmith:'+version);assert.notEqual(first.APP_PASSWORD,second.APP_PASSWORD);assert.notEqual(first.POSTGRES_PASSWORD,second.POSTGRES_PASSWORD);console.log('Generated Docker config pins its own release version and generates unique credentials.');
