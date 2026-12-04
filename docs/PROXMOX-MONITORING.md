@@ -21,10 +21,9 @@ The summary below the table shows only the ignored count. **Manage Ignored Peers
 
 No database migrations or host-manager updates are required by these UI and read-only API additions. Existing layouts, connections and peer preferences are preserved. Granting broader audit permissions is optional if a section is unavailable.
 
-These changes are prepared for the next release; they are not yet published. After the release is published, the standard installer can safely upgrade an existing installation while preserving its configuration and data:
+Available in RackSmith v1.8.0. The standard installer upgrades an existing installation while preserving its configuration and data:
 
 ```bash
 curl -fsSL https://raw.githubusercontent.com/Kaevyx/RackSmith/main/install.sh | sudo bash -s -- --simple --latest
 ```
 
-Running that command before publication installs the currently published release, not these pending changes.
