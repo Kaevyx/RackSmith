@@ -391,7 +391,7 @@ WantedBy=multi-user.target
         self.healthy()
         print('In-app password changes and stable updates enabled through the local host manager. Docker socket is not mounted in the app.')
 
-    def backup(self, source='manual'):
+    def backup(self, source='manual', target_image=None):
         self.require()
         backup_root = self.root / 'backups'
         if backup_root.is_symlink(): raise DeploymentError('Backup directory must not be a symbolic link.')
@@ -400,7 +400,10 @@ WantedBy=multi-user.target
         self.report('backup','Preparing installation backup.')
         target = backup_root / (datetime.datetime.now(datetime.timezone.utc).strftime('%Y%m%dT%H%M%S') + '-' + secrets.token_hex(3))
         target.mkdir(parents=True, mode=0o700)
-        metadata={'format':1,'image':self.values['APP_IMAGE'],'source':source,'status':'running','startedAt':datetime.datetime.now(datetime.timezone.utc).isoformat()}
+        metadata={'format':1,'image':self.values['APP_IMAGE'],'source':source,'status':'running','startedAt':datetime.datetime.now(datetime.timezone.utc).isoformat(),'reason':{'update':'Created automatically before a RackSmith update.','scheduled':'Created automatically by the backup schedule.','manual':'Created on request.'}.get(source,'Creation reason was not recorded.')}
+        for field,image_value in [('fromVersion',self.values['APP_IMAGE']),('toVersion',target_image)]:
+            match=re.fullmatch(r'ghcr\.io/kaevyx/racksmith:v?(\d+\.\d+\.\d+)',image_value or '')
+            if match:metadata[field]=match[1]
         atomic_write(target/'manifest.json',json.dumps(metadata).encode())
         running = bool(self.dc('ps', '--status', 'running', '-q', 'app').stdout.strip())
         self.dc('stop', 'app')
@@ -537,7 +540,7 @@ WantedBy=multi-user.target
     def update(self, image, local_image=False,agent_setup=True):
         updated = validate(dict(self.values, APP_IMAGE=image))
         self.report('backup','Backing up the database, encryption keys and app data.')
-        self.backup(source='update')
+        self.backup(source='update', target_image=image)
         previous = self.env.read_bytes()
         try:
             atomic_write(self.env, config_bytes(updated))

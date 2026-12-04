@@ -74,11 +74,11 @@ class BackupLibrary:
             if path.is_dir():
                 data=json.loads((path/'manifest.json').read_text())
                 if not isinstance(data,dict):return {}
-                return {key:data[key] for key in ('source','status','startedAt','completedAt') if key in data}
+                return {key:data[key] for key in ('source','status','startedAt','completedAt','reason','fromVersion','toVersion') if key in data}
             data=json.loads(path.read_text())
             if not isinstance(data,dict) or not isinstance(data.get('entries'),list):return {}
             metadata=data.get('backupMetadata',{})
-            return {**{key:metadata[key] for key in ('source','status','startedAt','completedAt') if key in metadata},'servers':sum(x.get('kind')=='server' for x in data['entries']),'services':sum(x.get('kind')=='service' for x in data['entries']),'workspace':bool(data.get('workspace')),'connectionLinks':len(data.get('connections',[]))}
+            return {**{key:metadata[key] for key in ('source','status','startedAt','completedAt','reason','fromVersion','toVersion') if key in metadata},'servers':sum(x.get('kind')=='server' for x in data['entries']),'services':sum(x.get('kind')=='service' for x in data['entries']),'workspace':bool(data.get('workspace')),'connectionLinks':len(data.get('connections',[]))}
         except (OSError,ValueError,KeyError,TypeError):return {}
 
     def save_inventory(self, data):

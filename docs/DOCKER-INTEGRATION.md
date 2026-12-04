@@ -162,3 +162,14 @@ Inventory JSON preserves Docker services and dashboard visibility/order but inte
 Run `node --env-file=.env scripts/test-docker.mjs` for pure and isolated PostgreSQL regressions. `python scripts/check-docker-integration.py` exercises a real local Engine through a disposable authenticated HTTPS agent, creating and removing uniquely named test containers/network/volume. It changes only those test resources. The standalone fixture needs local images `python:3.12-slim`, `jc21/nginx-proxy-manager:2.17.0` (certificate generation), and `node:24-bookworm-slim` (test client), or set `RACKSMITH_DOCKER_TEST_IMAGE` to a compatible Node image. Never point tests at a production Docker host.
 
 References: [Docker Engine API](https://docs.docker.com/reference/api/engine/), [Protect the Docker daemon socket](https://docs.docker.com/engine/security/protect-access/).
+
+
+## Container Logs and Resource History
+
+Container Details includes Resource History (last hour, 24 hours or seven days), showing actual recorded CPU and memory samples. History starts when this feature is installed and successful host samples are recorded; old periods are not backfilled. Samples are retained for seven days. Replacing the host endpoint clears its previous history. Disconnecting removes monitoring history without changing Docker resources.
+
+Container logs are disabled by default per host. Enable Container Log Access in Connection Settings only when the dashboard administrator should be able to read application output. For the restricted agent, the selected container must also carry io.racksmith.logs=true. Keep io.racksmith.manage=true separate: log access does not grant lifecycle management. Existing containers generally need to be recreated through their deployment tool to add a label.
+
+RackSmith reads at most the latest 100 timestamped stdout/stderr lines, bounded to 256 KB, without following the stream. Logs are rendered as text and are not saved in the database or activity log. They can still contain private application data or credentials; do not share them casually. Unsupported logging drivers and oversized output show explicit errors/empty states.
+
+Upgrade the host installer/agent files for log support using the current installer. Rerunning the installer with --simple --latest preserves existing configuration and volumes. Remote agents must be updated on their own Docker host. An older agent can continue normal monitoring but rejects log requests.

@@ -202,3 +202,14 @@ Peer Alerts defaults to three consecutive offline samples. The first observation
 Peer alert events are retained for 90 days and appear in the notification bell and slide-in banners; clicking opens NetBird monitoring. Banners require an open browser, while event recording continues in the worker. The live page shows the latest 50 events. The default-enabled NetBird widget appears when a NetBird inventory entry exists, supports existing Arrange Widgets controls and preserves saved order/visibility on upgrades. Hiding it does not disconnect monitoring.
 
 Run node scripts/test-netbird-monitor.mjs with DATABASE_URL pointing to a disposable database for isolated schema tests of persistent background samples, thresholds, recovery, API failures, cooldown/locks, maintenance and credential changes. After changing worker code locally, restart the local health worker; container upgrades restart it automatically. Cloud peer management and self-hosted NetBird are still outside this integration.
+
+
+## Docker Observability and Backup Reasons
+
+Successful Docker samples now persist CPU/memory history, isolated by host and container and retained for seven days. The resource view aggregates actual samples into time buckets and leaves absent periods empty. Action feedback identifies the container/host and reports a refreshed state only when a post-action sample actually succeeded.
+
+The Docker log endpoint requires local/admin access, a known selected host/container, explicit host log opt-in, bounded request rates and a fixed no-follow query. Agent requests additionally require io.racksmith.logs=true. The agent verifies the label before fetching logs and filters Docker stream framing; direct Engine responses are decoded by the server. Both enforce bounded output. Logs are not stored or included in audit metadata. Transport and label tests cover denied access and malformed/bounded streams.
+
+NetBird ignored-peer choices persist separately from live peer snapshots. Ignored peers stay visible but never generate offline/recovery notifications. Ignore and restore reset that peer’s alert baseline, and absent peers can still be restored from the Ignored Peers list. Removing the inventory entry cascades these preferences.
+
+Backup entries now describe their creation reason in both dashboard/library rows and Details. Updated host tooling records from/to release versions in update safety backup manifests. Older backups keep honest fallback text when target versions were not recorded. Rerun the installer on the Docker host to refresh the manager/agent scripts; an in-app image-only update cannot retroactively add metadata to existing backups.

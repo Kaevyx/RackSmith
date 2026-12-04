@@ -37,10 +37,11 @@ class ManagerTests(unittest.TestCase):
             library=manager.BackupLibrary(folder)
             target=library.root/'20261203T170000-abcdef';target.mkdir()
             for name in library.FILES:(target/name).write_text('secret-content')
-            (target/'manifest.json').write_text(json.dumps({'format':1,'source':'update','status':'failed','startedAt':'2026-12-03T17:00:00Z','secret':'never-show'}))
+            (target/'manifest.json').write_text(json.dumps({'format':1,'source':'update','status':'failed','startedAt':'2026-12-03T17:00:00Z','fromVersion':'1.6.0','toVersion':'1.7.0','reason':'Created before update.','secret':'never-show'}))
             item=library.listing()['items'][0]
             self.assertFalse(item['complete'])
             self.assertEqual(item['metadata']['source'],'update')
+            self.assertEqual(item['metadata']['toVersion'],'1.7.0')
             self.assertNotIn('never-show',json.dumps(item))
             self.assertNotIn('secret-content',json.dumps(item))
             self.assertEqual(len(item['files']),len(library.FILES))

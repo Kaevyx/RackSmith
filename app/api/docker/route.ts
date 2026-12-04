@@ -8,7 +8,7 @@ import {dockerSnapshot} from '@/lib/docker-client.mjs';
 import {DockerError} from '@/lib/docker-http.mjs';
 export const runtime='nodejs';
 export const dynamic='force-dynamic';
-const config=z.object({action:z.enum(['test','save']),entryId:z.uuid(),name:z.string().trim().min(1).max(100),url:z.string().max(2048),type:z.enum(['agent','engine']),token:z.string().regex(/^[a-f0-9]{64}$|^$/).optional(),ca:z.string().max(32768).optional(),cert:z.string().max(32768).optional(),key:z.string().max(32768).optional(),clearTls:z.boolean().default(false),management:z.boolean().default(false),timeout:z.number().int().min(2000).max(30000),interval:z.number().refine(x=>[30,60,300,900].includes(x))});
+const config=z.object({action:z.enum(['test','save']),entryId:z.uuid(),name:z.string().trim().min(1).max(100),url:z.string().max(2048),type:z.enum(['agent','engine']),token:z.string().regex(/^[a-f0-9]{64}$|^$/).optional(),ca:z.string().max(32768).optional(),cert:z.string().max(32768).optional(),key:z.string().max(32768).optional(),clearTls:z.boolean().default(false),management:z.boolean().default(false),logs:z.boolean().default(false),timeout:z.number().int().min(2000).max(30000),interval:z.number().refine(x=>[30,60,300,900].includes(x))});
 const control=z.object({action:z.enum(['start','stop','restart','pause','unpause']),entryId:z.uuid(),id:z.string().regex(/^[a-f0-9]{64}$/),confirmed:z.literal(true)});
 let attempts=0,since=Date.now();
 export async function GET(request:Request){

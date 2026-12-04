@@ -32,7 +32,7 @@ with tempfile.TemporaryDirectory(prefix=name) as directory:
         run('network', 'create', network)
         run('volume', 'create', volume)
         run('run', '--rm', '-v', str(path)+':/fixture', '--entrypoint', 'openssl', 'jc21/nginx-proxy-manager:2.17.0', 'req', '-x509', '-newkey', 'rsa:2048', '-nodes', '-days', '1', '-subj', '/CN=agent', '-addext', 'subjectAltName=DNS:agent,DNS:mtls-agent', '-keyout', '/fixture/key.pem', '-out', '/fixture/cert.pem')
-        target = run('run', '-d', '--name', container, '--network', network, '--label', 'io.racksmith.manage=true', '--label', 'private.password=fixture-hidden-label', '-v', volume+':/data', 'python:3.12-slim', 'python', '-c', 'import time;time.sleep(600)')
+        target = run('run', '-d', '--name', container, '--network', network, '--label', 'io.racksmith.manage=true', '--label', 'io.racksmith.logs=true', '--label', 'private.password=fixture-hidden-label', '-v', volume+':/data', 'python:3.12-slim', 'python', '-c', 'import time;print("RackSmith log fixture",flush=True);time.sleep(600)')
         run('run', '-d', '--name', agent, '--network', network, '--network-alias', 'agent', '-v', str(path)+':/fixture:ro', '-v', str(root/'scripts'/'docker-agent.py')+':/agent.py:ro', '-v', '/var/run/docker.sock:/var/run/docker.sock:ro', 'python:3.12-slim', 'python', '/agent.py', '--bind', '0.0.0.0', '--certificate', '/fixture/cert.pem', '--private-key', '/fixture/key.pem', '--read-token-file', '/fixture/read-token', '--manage-token-file', '/fixture/manage-token')
         run('run', '-d', '--name', mutual, '--network', network, '--network-alias', 'mtls-agent', '-v', str(path)+':/fixture:ro', '-v', str(root/'scripts'/'docker-agent.py')+':/agent.py:ro', '-v', '/var/run/docker.sock:/var/run/docker.sock:ro', 'python:3.12-slim', 'python', '/agent.py', '--bind', '0.0.0.0', '--certificate', '/fixture/cert.pem', '--private-key', '/fixture/key.pem', '--read-token-file', '/fixture/read-token', '--client-ca', '/fixture/cert.pem')
         # No credentials in argv, logs, environment or committed fixtures.
@@ -51,6 +51,7 @@ await assert.rejects(dockerHttp({...c,url:'https://mtls-agent:9443'},'/version')
 assert.ok((await dockerHttp({...c,url:'https://mtls-agent:9443',cert:c.ca,key:fs.readFileSync('/fixture/key.pem','utf8')},'/version')).Version);
 let data=await dockerSnapshot(c),target=data.containers.find(x=>x.id===c.target);assert.ok(target);assert.equal(target.state,'running');assert.ok(target.memory>0);assert.ok(data.host.version);assert.ok(data.images.some(x=>x.id===target.imageId));assert.ok(data.networks.some(x=>x.name===c.network));assert.ok(data.volumes.some(x=>x.name===c.volume));assert.ok(!JSON.stringify(data).includes('fixture-hidden-label'));assert.equal(target.labels['private.password'],'[Value Hidden]');
 await assert.rejects(dockerHttp({...c,management:true},'/containers/'+c.target+'/stop?t=10',{method:'POST'}),/HTTP 403/);
+const {containerLogs}=await import('/checks/lib/docker-observability.mjs');assert.match((await containerLogs({...c,logs:true},c.target)).text,/RackSmith log fixture/);
 c.token=c.manageToken;c.management=true;
 for(const [action,state] of [['pause','paused'],['unpause','running'],['restart?t=10','running'],['stop?t=10','exited'],['start','running']]){await dockerHttp(c,'/containers/'+c.target+'/'+action,{method:'POST'});assert.equal((await dockerHttp(c,'/containers/'+c.target+'/json')).State.Status,state)}
 await assert.rejects(dockerHttp(c,'/containers/'+c.target+'/exec',{method:'POST'}),/Unsupported/);
@@ -89,7 +90,7 @@ console.log('Real Docker HTTPS agent checks passed: TLS, token rejection, resour
                 assert request('/api/entries','POST',entry_data)[0]==201
                 entries=request('/api/entries')[1]['entries']
                 entry=next(x for x in entries if x['name']=='Fixture Docker')
-                config={'name':'Fixture Docker','entryId':entry['id'],'url':'https://agent:9443','type':'agent','token':read_token,'ca':(path/'cert.pem').read_text(),'timeout':30000,'interval':30,'management':False,'action':'test'}
+                config={'name':'Fixture Docker','entryId':entry['id'],'url':'https://agent:9443','type':'agent','token':read_token,'ca':(path/'cert.pem').read_text(),'timeout':30000,'interval':30,'management':False,'logs':True,'action':'test'}
                 assert request('/api/docker','POST',config,origin='http://foreign.invalid')[0]==403
                 status,data=request('/api/docker','POST',config)
                 assert status==200,(status,data)
@@ -98,6 +99,13 @@ console.log('Real Docker HTTPS agent checks passed: TLS, token rejection, resour
                 status,data=request('/api/docker','POST',config)
                 assert status==200,(status,data)
                 assert len(data['hosts'])==1
+                detail_query='/api/docker/container?entryId='+entry['id']+'&id='+target
+                assert request(detail_query+'&view=logs',authenticated=False)[0]==401
+                assert request('/api/docker','POST',{**config,'logs':False})[0]==200
+                assert request(detail_query+'&view=logs')[0]==403
+                assert request('/api/docker','POST',config)[0]==200
+                log_status,logs=request(detail_query+'&view=logs');assert log_status==200,(log_status,logs);assert 'RackSmith log fixture' in logs['text']
+                history_status,history=request(detail_query+'&view=history');assert history_status==200,(history_status,history);assert history['points']
                 assert read_token not in json.dumps(data) and 'PRIVATE KEY' not in json.dumps(data)
                 assert any(x['id']==target for x in data['hosts'][0]['snapshot']['containers'])
                 connections=request('/api/connections')[1]['connections']
@@ -132,6 +140,11 @@ console.log('Real Docker HTTPS agent checks passed: TLS, token rejection, resour
                     if os.environ.get('RACKSMITH_CATALOG_UI')=='1':
                         status,_=request('/api/entries','POST',{'name':'Example DNS','kind':'server','type':'Technitium DNS','url':'https://dns.example.invalid','host':'dns.example.invalid','description':'Disposable catalog fixture','checkMode':'manual','checkInterval':60})
                         assert status==201
+                    if os.environ.get('RACKSMITH_NETBIRD_UI')=='1':
+                        status,_=request('/api/entries','POST',{'name':'Example NetBird','kind':'service','type':'NetBird','url':'https://app.netbird.io','description':'Disposable peer ignore fixture','checkMode':'manual','checkInterval':60});assert status==201
+                        netbird_entry=next(x for x in request('/api/entries')[1]['entries'] if x['name']=='Example NetBird')
+                        seed=r"""import pg from 'pg';import fs from 'node:fs';import {createHash} from 'node:crypto';import {encryptIntegrationSecret} from './lib/integration-secret.mjs';import {ensureNetbirdSchema} from './lib/netbird-monitor.mjs';const pool=new pg.Pool({connectionString:process.env.DATABASE_URL});try{await ensureNetbirdSchema(pool);const id=process.argv[1],secret=encryptIntegrationSecret('synthetic-browser-fixture',fs.readFileSync('/data/integration-key','utf8').trim()),peers=[{id:'example-peer',name:'Example Laptop',connected:false,ip:'100.64.0.2',groups:[],lastSeen:new Date().toISOString()},{id:'example-server',name:'Example Server',connected:true,ip:'100.64.0.3',groups:[],lastSeen:new Date().toISOString()}];await pool.query("INSERT INTO integrations(id,url,token_id,secret,entry_id) VALUES('netbird','https://api.netbird.io','',$1,$2)",[secret,id]);await pool.query("INSERT INTO netbird_monitor(entry_id,revision,peers,checked_at,last_attempt_at,next_attempt_at) VALUES($1,$2,$3,NOW(),NOW(),NOW()+INTERVAL '1 hour')",[id,createHash('sha256').update(secret).digest('hex'),JSON.stringify(peers)])}finally{await pool.end()}"""
+                        deployment.dc('exec','-T','app','node','--input-type=module','-e',seed,netbird_entry['id'])
                     print('Docker browser fixture ready at '+base,flush=True)
                     marker=root/'.local'/'docker-ui-done'
                     for _ in range(180):

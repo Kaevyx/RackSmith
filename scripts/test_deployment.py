@@ -318,6 +318,17 @@ class DeploymentTests(unittest.TestCase):
             self.assertEqual(manifest['source'],'manual')
             self.assertNotIn('dump failed',json.dumps(manifest))
 
+    def test_update_backup_records_source_and_target_versions(self):
+        with tempfile.TemporaryDirectory() as folder:
+            deployment=rs.Deployment(folder);deployment.values=settings(APP_IMAGE='ghcr.io/kaevyx/racksmith:1.6.0')
+            def dc(*args,**kwargs):
+                if args[0]=='exec':raise rs.DeploymentError('fixture dump failed')
+                return subprocess.CompletedProcess([],0,b'',b'')
+            with patch.object(deployment,'require'),patch.object(deployment,'dc',side_effect=dc),contextlib.redirect_stderr(io.StringIO()):
+                with self.assertRaises(rs.DeploymentError):deployment.backup(source='update',target_image='ghcr.io/kaevyx/racksmith:1.7.0')
+            manifest=json.loads(next((Path(folder)/'backups').rglob('manifest.json')).read_text())
+            self.assertEqual(manifest['source'],'update');self.assertEqual(manifest['fromVersion'],'1.6.0');self.assertEqual(manifest['toVersion'],'1.7.0');self.assertIn('before a RackSmith update',manifest['reason'])
+
 
 if __name__ == '__main__':
     unittest.main()

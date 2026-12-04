@@ -6,12 +6,12 @@ from unittest.mock import patch
 spec=importlib.util.spec_from_file_location('restricted_agent',Path(__file__).with_name('docker-agent.py'));agent=importlib.util.module_from_spec(spec);spec.loader.exec_module(agent)
 ID='a'*64
 class AgentBoundaryTests(unittest.TestCase):
-    def request(self,path,method='GET',token='r'*64,headers=None,manage=False,label=True):
+    def request(self,path,method='GET',token='r'*64,headers=None,manage=False,label=True,logs_label=False):
         handler=object.__new__(agent.Handler);handler.path=path;handler.headers={'Authorization':'Bearer '+token,**(headers or {})}
         handler.server=SimpleNamespace(read_token='r'*64,manage_token='m'*64 if manage else '',slots=threading.BoundedSemaphore(1),socket_path='/fixture/not-a-socket')
         replies=[];handler.respond=lambda status,body:replies.append((status,body));calls=[]
         def engine(path,method,socket):
-            calls.append((path,method));return (200,json.dumps({'Config':{'Labels':{'io.racksmith.manage':'true' if label else 'false'}}}).encode()) if path.endswith('/json') else (200,b'{"Version":"29.1.3","private":"secret"}')
+            calls.append((path,method));return (200,json.dumps({'Config':{'Labels':{'io.racksmith.manage':'true' if label else 'false','io.racksmith.logs':'true' if logs_label else 'false'}}}).encode()) if path.endswith('/json') else (200,b'fixture log output\n') if '/logs?' in path else (200,b'{"Version":"29.1.3","private":"secret"}')
         with patch.object(agent,'engine_request',side_effect=engine):handler.handle_api(method)
         return replies,calls
     def test_auth_and_strict_request_allowlist(self):
@@ -26,6 +26,18 @@ class AgentBoundaryTests(unittest.TestCase):
         self.assertEqual(self.request(path,'POST',manage=True)[0][0][0],403)
         response,calls=self.request(path,'POST','m'*64,manage=True,label=False);self.assertEqual(response[0][0],403);self.assertEqual(len(calls),1)
         response,calls=self.request(path,'POST','m'*64,manage=True);self.assertEqual(response[0][0],200);self.assertEqual(calls[-1],(path,'POST'))
+    def test_logs_require_explicit_container_label_and_bounded_query(self):
+        path='/containers/'+ID+'/logs?stdout=1&stderr=1&timestamps=1&tail=100&follow=0'
+        self.assertEqual(self.request(path)[0][0][0],403)
+        response,calls=self.request(path,logs_label=True)
+        self.assertEqual(response[0][0],200);self.assertEqual(json.loads(response[0][1])['text'],'fixture log output\n')
+        self.assertEqual(self.request(path.replace('follow=0','follow=1'),logs_label=True)[0][0][0],403)
+        self.assertEqual(self.request(path.replace('tail=100','tail=all'),logs_label=True)[0][0][0],403)
+        self.assertEqual(self.request(path,token='wrong',logs_label=True)[0][0][0],401)
+        body=b'hello\n';header=bytes([1,0,0,0])+len(body).to_bytes(4,'big')
+        self.assertEqual(agent.decode_logs(header+body),{'text':'hello\n'})
+        with self.assertRaises(ValueError):agent.decode_logs(b'x'*262145)
+        with self.assertRaises(ValueError):agent.decode_logs(header+body[:-1])
     def test_response_filter_removes_host_paths_env_and_labels(self):
         raw={'Id':ID,'Name':'fixture','Config':{'Env':['SECRET=hidden']},'State':{'Status':'running','Health':{'Status':'healthy','Log':[{'Output':'hidden'}]}},'HostConfig':{'Binds':['/private:/data']}}
         self.assertNotIn('hidden',json.dumps(agent.safe_response('/containers/'+ID+'/json',raw)));self.assertNotIn('/private',json.dumps(agent.safe_response('/containers/'+ID+'/json',raw)))

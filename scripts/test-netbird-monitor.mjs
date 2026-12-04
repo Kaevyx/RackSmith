@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import {randomUUID,randomBytes} from 'node:crypto';
 import pg from 'pg';
 import {encryptIntegrationSecret} from '../lib/integration-secret.mjs';
-import {nextNetbirdStates,ensureNetbirdSchema,syncNetbird,netbirdStatus,setNetbirdPolicy,configureNetbird} from '../lib/netbird-monitor.mjs';
+import {nextNetbirdStates,ensureNetbirdSchema,syncNetbird,netbirdStatus,setNetbirdPolicy,configureNetbird,setNetbirdPeerIgnored} from '../lib/netbird-monitor.mjs';
 const peer={id:'peer-1',name:'Example Peer',hostname:'example',connected:true};
 let state=nextNetbirdStates({},[{...peer,connected:false}],{threshold:1});assert.equal(state.events.length,0);
 state=nextNetbirdStates(state.states,[{...peer,connected:false}],{threshold:1});assert.equal(state.events[0].status,'offline');
@@ -41,6 +41,11 @@ try{
  await setNetbirdPolicy(pool,{enabled:true,threshold:1});await tick();await tick();assert.equal((await netbirdStatus(pool)).events.length,3);
  peers=[];await tick();assert.equal((await netbirdStatus(pool)).events.length,3,'Peer disappearance is not a recovery');
  peers=[peer];await tick();assert.equal((await netbirdStatus(pool)).events.length,3,'Reappearing peer has a quiet baseline');
+ await setNetbirdPeerIgnored(pool,peer.id,true);assert.equal((await netbirdStatus(pool)).ignoredPeers[0].id,peer.id);
+ peers=[{...peer,connected:false}];await tick();await tick();assert.equal((await netbirdStatus(pool)).events.length,3,'Ignored peers must not alert');
+ peers=[];await tick();assert.equal((await netbirdStatus(pool)).ignoredPeers.length,1,'Ignore choices persist when peers disappear');
+ await setNetbirdPeerIgnored(pool,peer.id,false);peers=[peer];await tick();assert.equal((await netbirdStatus(pool)).events.length,3);
+ await assert.rejects(setNetbirdPeerIgnored(pool,'unknown-peer',true),/current NetBird snapshot/);
  // Cross-process advisory lock coalesces concurrent refreshes.
  time=new Date(+time+61000);let release,entered;const gate=new Promise(r=>release=r),started=new Promise(r=>entered=r);let concurrentCalls=0;
  const pending=syncNetbird(pool,{now:()=>time,fetchPeers:async()=>{concurrentCalls++;entered();await gate;return peers}});await started;await syncNetbird(pool,{...dependencies,force:true});release();await pending;assert.equal(concurrentCalls,1);

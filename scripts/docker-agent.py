@@ -13,6 +13,7 @@ import ipaddress
 from pathlib import Path
 
 READ = re.compile(r"^/(version|info|containers/json\?all=1|images/json|networks|volumes|containers/[a-f0-9]{64}/(json|stats\?stream=false))$")
+LOGS = re.compile(r"^/containers/([a-f0-9]{64})/logs\?stdout=1&stderr=1&timestamps=1&tail=100&follow=0$")
 WRITE = re.compile(r"^/containers/([a-f0-9]{64})/(start|pause|unpause|stop\?t=10|restart\?t=10)$")
 MAX_BYTES = 8 * 1024 * 1024
 
@@ -31,7 +32,7 @@ def safe_response(path, value):
             item['Ports']=[fields(port,['IP','PrivatePort','PublicPort','Type']) for port in raw.get('Ports') or []]
             item['NetworkSettings']={'Networks':{key:{} for key in (raw.get('NetworkSettings',{}).get('Networks') or {})}}
             item['Mounts']=[fields(m,['Type','Name','Destination','RW']) for m in raw.get('Mounts',[])]
-            item['Labels']={key:(label if re.fullmatch(r'(com\.docker\.compose\.(project|service)|org\.opencontainers\.image\.(title|version)|io\.racksmith\.manage)',key) else '[Value Hidden]') for key,label in (raw.get('Labels') or {}).items()}
+            item['Labels']={key:(label if re.fullmatch(r'(com\.docker\.compose\.(project|service)|org\.opencontainers\.image\.(title|version)|io\.racksmith\.(manage|logs))',key) else '[Value Hidden]') for key,label in (raw.get('Labels') or {}).items()}
             result.append(item)
         return result
     if re.fullmatch(r'/containers/[a-f0-9]{64}/json',path):
@@ -50,6 +51,18 @@ def safe_response(path, value):
     if path=='/volumes':return {'Volumes':[fields(item,['Name','Driver','Scope','CreatedAt']) for item in value.get('Volumes') or []]}
     raise ValueError('Unsupported response')
 
+def decode_logs(data):
+    if len(data)>262144:raise ValueError('Log response too large')
+    if len(data)>=8 and data[0]<=2 and data[1:4]==b'\0\0\0':
+        chunks=[];offset=0
+        while offset<len(data):
+            if offset+8>len(data) or data[offset]>2 or data[offset+1:offset+4]!=b'\0\0\0':raise ValueError('Invalid log stream')
+            size=int.from_bytes(data[offset+4:offset+8],'big')
+            if offset+8+size>len(data):raise ValueError('Incomplete log stream')
+            chunks.append(data[offset+8:offset+8+size]);offset+=8+size
+        data=b''.join(chunks)
+    return {'text':data.decode('utf-8',errors='replace')}
+
 class Engine(http.client.HTTPConnection):
     def __init__(self, path, timeout=15):
         super().__init__('localhost', timeout=timeout)
@@ -64,8 +77,9 @@ def engine_request(path, method, socket_path):
     try:
         conn.request(method, path, headers={'Content-Length': '0', 'Accept': 'application/json'})
         response = conn.getresponse()
-        data = response.read(MAX_BYTES + 1)
-        if len(data) > MAX_BYTES:
+        limit=262144 if '/logs?' in path else MAX_BYTES
+        data = response.read(limit + 1)
+        if len(data) > limit:
             raise ValueError('Response too large')
         return response.status, data
     finally:
@@ -98,13 +112,18 @@ class Handler(http.server.BaseHTTPRequestHandler):
         if not (read or manage):
             return self.respond(401, b'{"error":"Authentication required"}')
         write = WRITE.fullmatch(self.path) if method == 'POST' else None
-        if not (method == 'GET' and READ.fullmatch(self.path) or write and manage):
+        logs = LOGS.fullmatch(self.path) if method == 'GET' else None
+        if not (method == 'GET' and (READ.fullmatch(self.path) or logs) or write and manage):
             return self.respond(403, b'{"error":"Operation not permitted"}')
         if self.headers.get('Content-Length', '0') != '0' or self.headers.get('Transfer-Encoding'):
             return self.respond(400, b'{"error":"Request bodies are not permitted"}')
         if not self.server.slots.acquire(timeout=1):
             return self.respond(429, b'{"error":"Agent is busy"}')
         try:
+            if logs:
+                status,data=engine_request('/containers/'+logs[1]+'/json','GET',self.server.socket_path)
+                if status!=200 or ((json.loads(data).get('Config') or {}).get('Labels') or {}).get('io.racksmith.logs')!='true':
+                    return self.respond(403,b'{"error":"Container log access label is required"}')
             if write:
                 status, data = engine_request('/containers/' + write[1] + '/json', 'GET', self.server.socket_path)
                 if status != 200 or ((json.loads(data).get('Config') or {}).get('Labels') or {}).get('io.racksmith.manage') != 'true':
@@ -112,6 +131,8 @@ class Handler(http.server.BaseHTTPRequestHandler):
             status, data = engine_request(self.path, method, self.server.socket_path)
             if status >= 300:
                 data = b'{"error":"Docker operation rejected"}'
+            elif logs:
+                data=json.dumps(decode_logs(data)).encode()
             elif method == 'GET':
                 data = json.dumps(safe_response(self.path,json.loads(data)),allow_nan=False).encode()
             if len(data)>MAX_BYTES:raise ValueError('Filtered response too large')
