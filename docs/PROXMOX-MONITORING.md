@@ -26,4 +26,3 @@ Available in RackSmith v1.8.0. The standard installer upgrades an existing insta
 ```bash
 curl -fsSL https://raw.githubusercontent.com/Kaevyx/RackSmith/main/install.sh | sudo bash -s -- --simple --latest
 ```
-
