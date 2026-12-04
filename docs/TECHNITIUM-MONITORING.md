@@ -26,13 +26,12 @@ Statistics refresh every minute while the page is visible. API snapshots use a 3
 
 Monitoring and inspection are read-only. The optional Add DNS Record flow below performs only explicitly confirmed A/AAAA creation; zone configuration, reverse records and blocking rules are not changed. No database migration or host-manager update is required; existing connections and preferences are preserved.
 
-These changes are prepared locally for the next release. After publication, update through Settings → Updates or run:
+Available in RackSmith v1.10.0. Update through Settings → Updates or run:
 
 ```bash
 curl -fsSL https://raw.githubusercontent.com/Kaevyx/RackSmith/main/install.sh | sudo bash -s -- --simple --latest
 ```
 
-Before publication this command installs the currently released version, not these pending features.
 
 ## Add an Address Record from Diagnostics
 
