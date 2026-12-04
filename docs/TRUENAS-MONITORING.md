@@ -16,12 +16,10 @@ Each section is bounded to 100 returned records. The UI is not an exhaustive inv
 
 All new operations are read-only. Full middleware responses, replication SSH credentials and encryption configuration are excluded through field allowlists. No pool, disk, dataset, service or scheduled-task changes are exposed.
 
-No database migration or host-manager update is required. Existing connections, encrypted credentials, inventory and dashboard preferences are preserved. Additional section visibility depends on API support and the key's read roles. These changes are prepared locally for the next release.
+No database migration or host-manager update is required. Existing connections, encrypted credentials, inventory and dashboard preferences are preserved. Additional section visibility depends on API support and the key's read roles. Available in RackSmith v1.9.0.
 
-After that release is published, use Settings → Updates or the standard installer to upgrade while preserving configuration and volumes:
+Use Settings → Updates or the standard installer to upgrade while preserving configuration and volumes:
 
 ```bash
 curl -fsSL https://raw.githubusercontent.com/Kaevyx/RackSmith/main/install.sh | sudo bash -s -- --simple --latest
 ```
-
-Before publication, this command installs the current stable release, not the pending TrueNAS features.
