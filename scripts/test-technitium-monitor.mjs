@@ -18,6 +18,7 @@ const compile=p=>ts.transpileModule(fs.readFileSync(new URL('../'+p,import.meta.
 let allowed=true,requests=[],config={url:'https://fixture.invalid',key:'synthetic',server:'192.0.2.53'};
 globalThis.__dnsFixture={allowed:()=>allowed,config:()=>config,request:path=>{requests.push(path);return path.startsWith('/api/zones/records/get')?{zone:{name:'example.test'},records:[{name:'example.test',type:'A',rData:{ipAddress:'192.0.2.1'}}]}:path.startsWith('/api/dashboard/')?{stats:{totalQueries:2}}:{pageNumber:1,totalPages:1,totalZones:1,zones:[{name:'example.test'}]}}};
 const imports={
+ '@/lib/technitium-cache.mjs':new URL('../lib/technitium-cache.mjs',import.meta.url).href,
  '@/lib/request-access':encode('export const localOrAdministratorAccess=async()=>globalThis.__dnsFixture.allowed();'),
  '@/lib/technitium':encode('export const technitiumConfig=async()=>globalThis.__dnsFixture.config();export const technitiumRequest=async(c,path)=>globalThis.__dnsFixture.request(path);'),
  '@/lib/technitium-monitor.mjs':new URL('../lib/technitium-monitor.mjs',import.meta.url).href,

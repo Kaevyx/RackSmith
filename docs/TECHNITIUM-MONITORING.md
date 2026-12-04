@@ -24,7 +24,7 @@ ENODATA means no record of that type, not that the DNS server is offline. ENOTFO
 
 Statistics refresh every minute while the page is visible. API snapshots use a 30-second cache and ten-second manual refresh minimum. Zones and records are refreshed on demand. Requests share the existing backend connection and safe field projections. Errors retain clearly labelled previous statistics; changing periods clears old-period data and ignores late responses.
 
-All additions are read-only. No DNS records, zone configuration, caches or blocking rules are changed. No database migration or host-manager update is required; existing connections and preferences are preserved.
+Monitoring and inspection are read-only. The optional Add DNS Record flow below performs only explicitly confirmed A/AAAA creation; zone configuration, reverse records and blocking rules are not changed. No database migration or host-manager update is required; existing connections and preferences are preserved.
 
 These changes are prepared locally for the next release. After publication, update through Settings → Updates or run:
 
@@ -33,3 +33,15 @@ curl -fsSL https://raw.githubusercontent.com/Kaevyx/RackSmith/main/install.sh | 
 ```
 
 Before publication this command installs the currently released version, not these pending features.
+
+## Add an Address Record from Diagnostics
+
+When both direct A and AAAA lookups report ENOTFOUND or ENODATA and no address is returned, the result offers **Add DNS Record**. Timeout, refused and server-failure results do not offer creation as a suggested fix.
+
+Choose an existing, enabled, non-internal primary zone and enter an IPv4 A or IPv6 AAAA address and TTL. The most specific matching zone is selected first. Review the exact hostname, zone, type, address and TTL, then confirm creation. The token must have per-zone View and Modify permission; zone listing also needs Zones View.
+
+The backend validates hostname/zone membership and IP family, checks the current zone and records, and rejects existing records of the same address type or any CNAME. Requests from RackSmith are serialised per server/hostname. Technitium receives a fixed POST with overwrite, PTR creation, reverse-zone creation and SVCB/HTTPS hint updates disabled. Changes made simultaneously outside RackSmith are not covered by its lock.
+
+A successful request is checked against the configured record and diagnostics are refreshed. Verification failures are shown explicitly. A network interruption may occur after creation; inspect the zone before retrying. No automatic retries are performed. Negative DNS caching can delay visible resolution even after the record has been created. Creation attempts appear in the Activity Log.
+
+This flow does not create zones, edit/delete records or manage non-address record types. Read-only monitoring keys can continue to browse, but cannot create records without the zone's Modify permission.
