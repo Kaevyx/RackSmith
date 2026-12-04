@@ -1,5 +1,5 @@
 const acronyms: Record<string,string> = {
- api:'API', cpu:'CPU', dns:'DNS', dhcp:'DHCP', gb:'GB', http:'HTTP',
+ hdd:'HDD', ssd:'SSD', api:'API', cpu:'CPU', dns:'DNS', dhcp:'DHCP', gb:'GB', http:'HTTP',
  https:'HTTPS', id:'ID', ids:'IDs', ip:'IP', isp:'ISP', lxc:'LXC',
  mac:'MAC', mb:'MB', ns:'NS', ram:'RAM', soa:'SOA', sql:'SQL', ssl:'SSL',
  tls:'TLS', ttl:'TTL', url:'URL', urls:'URLs', vm:'VM', vms:'VMs', wan:'WAN',
