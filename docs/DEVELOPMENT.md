@@ -182,3 +182,12 @@ The default-enabled RackSmith Changelog widget reads the installed version’s r
 
 
 The Integration Catalog uses a compact header, a consistent-height connection strip and a paired Setup Guide/Add action row. Cards stretch together within each grid row so their outer edges and actions align. Unadded integrations show a factual Not Added Yet state; multiple saved entries remain accessible in a bounded, themed scrolling strip. Server/service filtering and per-entry monitoring/settings actions are unchanged.
+
+
+## NetBird Cloud Preview
+
+Add a NetBird service with https://app.netbird.io as the console URL, link its connection template in Settings, then enter a Personal Access Token and use Test Connection and Save Connection. The token must be able to list peers. It is encrypted using the existing integration key and is never returned in API responses. The fixed HTTPS destination is https://api.netbird.io/api/peers; redirects are rejected. Self-hosted endpoints are not supported yet.
+
+Live Monitoring reports actual peer status, VPN addresses, device/agent versions, groups, last-seen times and approval/login warnings. It polls every minute while visible and shares a 30-second server snapshot cache with a 10-second manual refresh cooldown. Old displayed data is explicitly marked after refresh failure. Disconnect removes the stored token while preserving inventory and Cloud peers. This preview has no peer management or background peer outage alerts. n8n remains Coming Soon; Custom HTTP monitoring remains supported.
+
+Run node scripts/test-netbird.mjs for transport, response filtering and failure cases, and node scripts/test-setup-guides.mjs for setup guidance. A real account test requires the user to enter their own token through Connection Settings.
