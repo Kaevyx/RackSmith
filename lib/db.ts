@@ -1,3 +1,4 @@
+import {ensureNetbirdSchema} from './netbird-monitor.mjs';
 import {ensureOptionalProfileSubtitle} from './workspace-profile.mjs';
 import {ensureHealthSchema} from './health-runner.mjs';
 import {Pool} from 'pg';
@@ -26,6 +27,7 @@ export async function db(){
   await p.query('CREATE TABLE IF NOT EXISTS database_samples (id BIGSERIAL PRIMARY KEY,target TEXT NOT NULL,sampled_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),metrics JSONB NOT NULL)');
   await p.query('CREATE INDEX IF NOT EXISTS database_samples_time ON database_samples(target,sampled_at DESC)');
   await ensureHealthSchema(p);
+  await ensureNetbirdSchema(p);
   return p;
 }
 export async function entries():Promise<Entry[]>{return (await (await db()).query('SELECT * FROM entries ORDER BY name')).rows;}

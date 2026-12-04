@@ -1,9 +1,10 @@
-export type HealthEvent = {
+﻿export type HealthEvent = {
  id: string; entry_id: string; name: string;
- kind?: 'incident' | 'certificate' | 'backup'; status: 'online' | 'offline' | 'warning'; previous: string | null;
+ kind?: 'incident' | 'certificate' | 'backup' | 'netbird'; status: 'online' | 'offline' | 'warning'; previous: string | null;
  error: string | null; checked_at: string;
 };
 export function eventTitle(event: HealthEvent): string {
+ if(event.kind==='netbird')return `${event.name} — NetBird ${event.status==='offline'?'Peer Offline':'Peer Reconnected'}`;
  if(event.kind==='backup')return `${event.name} — ${event.status==='online'?'Completed Successfully':'Failed'}`;
  if(event.kind==='certificate')return `${event.name} — Certificate Alert`;
  return `${event.name} ${event.status === 'offline' ? 'Went Offline' : event.previous === 'offline' ? 'Back Online' : 'Online'}`;

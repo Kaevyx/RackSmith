@@ -35,3 +35,5 @@ assert(markup.indexOf('id="dashboard-inventory"')<markup.indexOf('id="dashboard-
 assert.match(markup,/Overview Sections/);assert.match(markup,/dashboard-widget-grid/);
 const plain=renderToStaticMarkup(React.createElement(Layout,{enabled:false},children));assert(!plain.includes('dashboard-widget-grid'));assert(!plain.includes('Overview Sections'));
 console.log('Dashboard DOM ordering and isolated non-Overview pages passed.');
+
+assert.equal(defaultWidgetOrder.filter(x=>x==='netbird').length,1);assert.equal(normalizeWidgetOrder(['inventory','health']).slice(0,2).join(','),'inventory,health');assert.deepEqual(normalizeHiddenWidgets(['netbird','netbird']),['netbird']);

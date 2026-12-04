@@ -15,7 +15,7 @@ export default function Notifications({onOpen,refreshKey,update,updateUnread=fal
  const unread=events.filter(e=>!read.has(e.id));
  function saveRead(ids:Set<string>){const bounded=new Set([...ids].slice(-500));readRef.current=bounded;setRead(bounded);try{localStorage.setItem('homelab-read-events',JSON.stringify([...bounded]))}catch{}}
  function dismiss(id:string){setToasts(values=>values.filter(v=>v.id!==id));const timer=timers.current.get(id);if(timer)clearTimeout(timer);timers.current.delete(id)}
- function view(event:HealthEvent){saveRead(new Set([...readRef.current,event.id]));dismiss(event.id);setOpen(false);event.kind==='backup'?onBackups?.():onOpen(event.entry_id)}
+ function view(event:HealthEvent){saveRead(new Set([...readRef.current,event.id]));dismiss(event.id);setOpen(false);event.kind==='backup'?onBackups?.():onOpen(event.kind==='netbird'?'netbird':event.entry_id)}
  useEffect(()=>{
   let active=true,inFlight=false,stored=false;
   try{const data=JSON.parse(localStorage.getItem('homelab-read-events')||'null');if(Array.isArray(data)){stored=true;readRef.current=new Set(data.filter((v:unknown):v is string=>typeof v==='string').slice(-500));setRead(new Set(readRef.current))}enabled.current=localStorage.getItem('homelab-toast-alerts')!=='off';setToastEnabled(enabled.current)}catch{}

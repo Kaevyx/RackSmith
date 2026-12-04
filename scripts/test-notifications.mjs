@@ -13,3 +13,5 @@ const certificate={...first,kind:'certificate',status:'warning',error:'Certifica
 console.log('Notification tests passed: first checks, outage/recovery labels, new-event ordering, and replay suppression.');
 
 const backup={...first,kind:'backup',name:'Scheduled Backup',error:'Backup completed successfully.'};assert.match(eventTitle(backup),/Completed Successfully/);assert.equal(eventDescription(backup),backup.error);assert.match(eventTitle({...backup,status:'warning'}),/Failed/);
+
+const peerAlert={...offline,kind:'netbird',name:'Example Peer'};assert.match(eventTitle(peerAlert),/NetBird Peer Offline/);assert.match(eventTitle({...peerAlert,status:'online'}),/Peer Reconnected/);

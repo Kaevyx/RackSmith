@@ -1,3 +1,4 @@
+import {configureNetbird} from '@/lib/netbird-monitor.mjs';
 import {localOrAdministratorAccess} from '@/lib/request-access';
 import {z} from 'zod';
 import {db} from '@/lib/db';
@@ -15,10 +16,10 @@ async function handle(r:Request){
  try{
  if(!await hasLinkedConnection('netbird'))return Response.json({error:'Add and link a NetBird service first.'},{status:409});
  const current=await netbirdConfig();
- if(input.data.action==='disconnect'){await(await db()).query("UPDATE integrations SET secret='' WHERE id='netbird'");return Response.json({ok:true})}
+ if(input.data.action==='disconnect'){await configureNetbird(await db(),{disconnect:true});return Response.json({ok:true})}
  const token=input.data.token||current?.token;if(!token)return Response.json({error:'Enter your NetBird access token.'},{status:400});
  const data=await netbirdSnapshot({entryId:current!.entryId,token},true);
- if(input.data.action==='save')await(await db()).query("UPDATE integrations SET url='https://api.netbird.io',secret=$1 WHERE id='netbird'",[encryptSecret(token)]);
+ if(input.data.action==='save')await configureNetbird(await db(),{secret:encryptSecret(token)});
  return Response.json({ok:true,peers:data.peers.length});
  }catch(e){return Response.json({error:e instanceof Error&&/^(NetBird|Could not reach NetBird)/.test(e.message)?e.message:'Could not configure NetBird. Check the server encryption key and connection.'},{status:502})}
 }
