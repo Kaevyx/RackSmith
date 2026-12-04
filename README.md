@@ -13,6 +13,7 @@ A self-hosted dashboard for the servers and services in your homelab. Built with
 - [Docker Engine monitoring](docs/DOCKER-INTEGRATION.md) across multiple hosts, with encrypted HTTPS connections, a restricted host agent and confirmed, audited container controls.
 - UniFi network, device, client, Wi-Fi and optional WAN insights.
 - TrueNAS storage/system monitoring and Technitium DNS statistics/diagnostics.
+- NetBird Cloud peer monitoring with encrypted access tokens, status filters and responsive device details.
 - PostgreSQL connection/query metrics with a background collector.
 - Scheduled DNS, TCP, HTTPS certificate and endpoint checks without keeping a browser open.
 - Confirmed incidents, failure thresholds, maintenance windows and certificate expiry alerts.
