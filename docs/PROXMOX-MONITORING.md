@@ -26,3 +26,11 @@ Available in RackSmith v1.8.0. The standard installer upgrades an existing insta
 ```bash
 curl -fsSL https://raw.githubusercontent.com/Kaevyx/RackSmith/main/install.sh | sudo bash -s -- --simple --latest
 ```
+
+## Disk Usage and Capacity
+
+Proxmox VM summary metrics do not provide guest filesystem usage. A zero disk value must not be interpreted as an empty VM disk. RackSmith shows the reported capacity separately and marks VM filesystem usage unavailable in both the guest table and detail dialog.
+
+Running LXC containers show valid reported root-filesystem usage and percentage. A genuine reported zero is preserved. Stopped containers and missing or invalid measurements are unavailable. Disk-usage sorting keeps unavailable entries last in either direction. Additional mounts and guest filesystems are not aggregated.
+
+Installing a guest agent alone does not populate the summary metric used by this view. Guest-agent filesystem collection is a separate capability and is not added by this fix. Storage pool capacity remains a separate metric.

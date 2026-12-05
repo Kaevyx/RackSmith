@@ -1,0 +1,15 @@
+import assert from 'node:assert/strict';
+import fs from 'node:fs';
+import ts from 'typescript';
+import {guestDiskUsage} from '../lib/proxmox-disk.mjs';
+const capacity=32*1024**3;
+for(const disk of [0,1024,undefined])assert.deepEqual(guestDiskUsage({type:'qemu',disk,maxdisk:capacity,status:'running',uptime:100}),{used:null,capacity,percent:null,reason:'vm-filesystem-unavailable'});
+const container={type:'lxc',disk:capacity/4,maxdisk:capacity,status:'running',uptime:100};
+assert.equal(guestDiskUsage(container).percent,25);assert.equal(guestDiskUsage({...container,disk:0}).percent,0);
+assert.equal(guestDiskUsage({...container,status:'stopped'}).used,null);assert.equal(guestDiskUsage({...container,uptime:0}).used,null);assert.equal(guestDiskUsage({...container,uptime:undefined}).reason,'not-reported');
+for(const changes of [{disk:-1},{disk:NaN},{disk:Infinity},{maxdisk:0},{maxdisk:null},{disk:capacity+1}])assert.equal(guestDiskUsage({...container,...changes}).percent,null);
+let source=ts.transpileModule(fs.readFileSync(new URL('../lib/guest-filters.ts',import.meta.url),'utf8'),{compilerOptions:{module:ts.ModuleKind.ESNext}}).outputText.replaceAll("'./proxmox-disk.mjs'",JSON.stringify(new URL('../lib/proxmox-disk.mjs',import.meta.url).href));
+const {filterGuests,defaultGuestFilters}=await import('data:text/javascript;base64,'+Buffer.from(source).toString('base64'));
+const guests=[{...container,id:'lxc/100',vmid:100},{...container,id:'lxc/101',vmid:101,disk:capacity/2},{type:'qemu',id:'qemu/102',vmid:102,disk:0,maxdisk:capacity}];
+assert.deepEqual(filterGuests(guests,{...defaultGuestFilters,sort:'disk',direction:'asc'}).map(g=>g.vmid),[100,101,102]);assert.deepEqual(filterGuests(guests,{...defaultGuestFilters,sort:'disk',direction:'desc'}).map(g=>g.vmid),[101,100,102]);assert.equal(guests[2].disk,0);
+console.log('Proxmox disk semantics passed: VM placeholder zeros/nonzeros unavailable, capacity preserved, real container zero retained, stopped/missing/invalid metrics excluded, unknowns sorted last.');
