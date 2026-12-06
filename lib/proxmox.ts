@@ -1,6 +1,6 @@
 import {proxmoxConfig} from '@/lib/integration-config';
-export async function proxmoxRequest(path:string,method:'GET'|'POST'='GET'){
- const {url,id,secret}=await proxmoxConfig();
+export async function proxmoxRequest(path:string,method:'GET'|'POST'='GET',config?:Awaited<ReturnType<typeof proxmoxConfig>>){
+ const {url,id,secret}=config??await proxmoxConfig();
  if(!url||!id||!secret)throw Error('Proxmox connection is not configured.');
  const base=new URL(url);if(base.protocol!=='https:')throw Error('PROXMOX_URL must use HTTPS.');
  let response:Response;

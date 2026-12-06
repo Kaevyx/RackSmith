@@ -10,6 +10,6 @@ export async function GET(r:Request){
  if(!await localOrAdministratorAccess(r))return Response.json({error:'Sign in to view TrueNAS.'},{status:401,headers});
  try{const c=await truenasConfig();if(!c?.key){await snapshot('disconnected',async()=>({configured:false}));return Response.json({configured:false},{headers})}
  const key=createHash('sha256').update(JSON.stringify(c)).digest('hex');
- return Response.json(await snapshot(key,()=>truenasSnapshot(c),new URL(r.url).searchParams.has('refresh')),{headers});
+ return Response.json({...await snapshot(key,()=>truenasSnapshot(c),new URL(r.url).searchParams.has('refresh')),entryId:c.entryId},{headers});
  }catch{return Response.json({error:'TrueNAS monitoring is unavailable. Check the endpoint, API mode, key, permissions and trusted certificate chain.'},{status:502,headers})}
 }

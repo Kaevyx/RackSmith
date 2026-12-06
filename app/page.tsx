@@ -1,4 +1,5 @@
 'use client';
+import StorageWidget from './storage-widget';
 import NetbirdWidget from './netbird-widget';
 import packageInfo from '../package.json';
 import AppFooter from './app-footer';
@@ -104,6 +105,7 @@ export default function Home(){
  {tab==='Overview'&&items.some(x=>x.type.toLowerCase()==='netbird')&&<DashboardWidget widgetId="netbird" title="NetBird Monitoring"><NetbirdWidget onOpen={()=>openMonitoring('netbird')} onSettings={()=>openSettings(items.find(x=>x.type.toLowerCase()==='netbird')?.id||null)}/></DashboardWidget>}
  {tab==='Overview'&&<DashboardWidget widgetId="health" title="Infrastructure Health"><HealthOverview items={items} loading={loading}/></DashboardWidget>}
  {tab==='Overview'&&items.some(x=>x.type.toLowerCase()==='nginx proxy manager')&&<DashboardWidget widgetId="npm" title="NPM Monitoring"><NpmWidget inventoryKey={items.filter(x=>x.type.toLowerCase()==='nginx proxy manager').map(x=>x.id).join(',')} onOpen={()=>openMonitoring('npm')} onSettings={()=>{setSettingsTarget(items.find(x=>x.type.toLowerCase()==='nginx proxy manager')?.id||null);setSettingsSection('connections');setTab('Settings')}}/></DashboardWidget>}
+ {tab==='Overview'&&items.some(x=>['proxmox','truenas'].includes(x.type.toLowerCase()))&&<DashboardWidget widgetId="storage" title="Storage Usage"><StorageWidget onOpen={openMonitoring}/></DashboardWidget>}
  {tab==='Overview'&&<DashboardWidget widgetId="postgres" title="PostgreSQL Monitoring"><PostgresWidget inventoryKey={items.filter(x=>x.type==='PostgreSQL').map(x=>x.id).join(',')} onOpen={()=>openMonitoring('postgres')} onSettings={()=>{setSettingsTarget(items.find(x=>x.type==='PostgreSQL')?.id||null);setSettingsSection('connections');setTab('Settings')}}/></DashboardWidget>}
  {tab==='Overview'&&<DashboardWidget widgetId="backups" title="Backup Library"><BackupLibrary compact onOpen={()=>{setSettingsTarget(null);setSettingsSection('backups');setTab('Settings')}}/></DashboardWidget>}
  {tab==='Overview'&&<DashboardWidget widgetId="watchlist" title="Watchlist & Cluster"><MonitoringPreview items={items} onOpen={()=>openMonitoring()} onEntry={openMonitoring}/></DashboardWidget>}

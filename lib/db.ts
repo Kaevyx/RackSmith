@@ -1,4 +1,5 @@
 import {ensureNetbirdSchema} from './netbird-monitor.mjs';
+import {ensureStorageWatchSchema} from './storage-watches.mjs';
 import {ensureOptionalProfileSubtitle} from './workspace-profile.mjs';
 import {ensureHealthSchema} from './health-runner.mjs';
 import {Pool} from 'pg';
@@ -24,6 +25,7 @@ export async function db(){
   await p.query('ALTER TABLE workspace ADD COLUMN IF NOT EXISTS profile_image BYTEA, ADD COLUMN IF NOT EXISTS profile_image_updated_at TIMESTAMPTZ');
   await p.query('CREATE TABLE IF NOT EXISTS integrations (id TEXT PRIMARY KEY,url TEXT NOT NULL,token_id TEXT NOT NULL,secret TEXT NOT NULL)');
   await p.query('ALTER TABLE integrations ADD COLUMN IF NOT EXISTS entry_id UUID REFERENCES entries(id) ON DELETE SET NULL');
+  await ensureStorageWatchSchema(p);
   await p.query('CREATE TABLE IF NOT EXISTS database_samples (id BIGSERIAL PRIMARY KEY,target TEXT NOT NULL,sampled_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),metrics JSONB NOT NULL)');
   await p.query('CREATE INDEX IF NOT EXISTS database_samples_time ON database_samples(target,sampled_at DESC)');
   await ensureHealthSchema(p);

@@ -5,8 +5,8 @@ function key(){const k=process.env.INTEGRATION_ENCRYPTION_KEY;if(!k||!/^[a-f0-9]
 export function encryptSecret(secret:string){return encryptIntegrationSecret(secret,key().toString('hex'))}
 export function decryptSecret(value:string){const [iv,tag,data]=value.split('.').map(v=>Buffer.from(v,'base64'));const cipher=createDecipheriv('aes-256-gcm',key(),iv);cipher.setAuthTag(tag);return Buffer.concat([cipher.update(data),cipher.final()]).toString('utf8')}
 export async function proxmoxConfig(){
- const rows=(await(await db()).query("SELECT url,token_id,secret FROM integrations WHERE id='proxmox' AND entry_id IS NOT NULL")).rows;
- if(rows.length){const r=rows[0];return {url:r.url,id:r.token_id,secret:r.secret?decryptSecret(r.secret):'',source:'database'}}
+ const rows=(await(await db()).query("SELECT url,token_id,secret,entry_id FROM integrations WHERE id='proxmox' AND entry_id IS NOT NULL")).rows;
+ if(rows.length){const r=rows[0];return {url:r.url,id:r.token_id,secret:r.secret?decryptSecret(r.secret):'',source:'database',entryId:r.entry_id}}
  return {url:'',id:'',secret:'',source:'unlinked'};
 }
 export async function unifiConfig(){const rows=(await(await db()).query("SELECT url,token_id,secret FROM integrations WHERE id='unifi' AND entry_id IS NOT NULL")).rows;if(!rows.length)return {url:'',siteId:'',secret:''};const r=rows[0];return {url:r.url,siteId:r.token_id,secret:r.secret?decryptSecret(r.secret):''}}

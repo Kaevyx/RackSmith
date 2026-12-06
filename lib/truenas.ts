@@ -1,7 +1,7 @@
 import {truenasMethods,projectTrueNas} from './truenas-monitor.mjs';
 import {db} from './db';
 import {decryptSecret} from './integration-config';
-export async function truenasConfig(){const r=(await(await db()).query("SELECT url,token_id,secret FROM integrations WHERE id='truenas' AND entry_id IS NOT NULL")).rows[0];return r?{url:r.url,mode:r.token_id,key:r.secret?decryptSecret(r.secret):''}:null}
+export async function truenasConfig(){const r=(await(await db()).query("SELECT url,token_id,secret,entry_id FROM integrations WHERE id='truenas' AND entry_id IS NOT NULL")).rows[0];return r?{url:r.url,mode:r.token_id,key:r.secret?decryptSecret(r.secret):'',entryId:r.entry_id}:null}
 export async function truenasSnapshot(config?:Awaited<ReturnType<typeof truenasConfig>>){
  const c=config===undefined?await truenasConfig():config;if(!c?.key)return {configured:false};
  let socket:WebSocket|undefined;let nextId=0;const pending=new Map<number,{resolve:(value:unknown)=>void;reject:(error:Error)=>void;timer:ReturnType<typeof setTimeout>}>();

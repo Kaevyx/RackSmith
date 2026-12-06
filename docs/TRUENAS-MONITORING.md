@@ -23,3 +23,7 @@ Use Settings → Updates or the standard installer to upgrade while preserving c
 ```bash
 curl -fsSL https://raw.githubusercontent.com/Kaevyx/RackSmith/main/install.sh | sudo bash -s -- --simple --latest
 ```
+
+## Dashboard Storage Usage
+
+Use Overview → Storage Usage → Manage Monitors to save dataset selections. Dataset details now include own data, child dataset and snapshot usage when reported. See [Storage Monitoring](STORAGE-MONITORING.md) for Proxmox mount paths, backup archive totals and the distinction between dataset and arbitrary directory usage.
